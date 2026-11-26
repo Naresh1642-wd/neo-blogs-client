@@ -1,0 +1,108 @@
+import { useLocation, useSearchParams, Link } from 'react-router-dom'
+import { FiSearch, FiX, FiBookOpen } from 'react-icons/fi'
+
+import { useAppSelector } from '../../store/hooks'
+import Post from './Post/Post'
+import PostCardSkeleton from '../Skeletons/PostCardSkeleton'
+
+function Posts() {
+  const { posts, pageInfo } = useAppSelector((state) => state.posts)
+  const { loading } = useAppSelector((state) => state.loading)
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+
+  const isSearchMode = location.search.includes('title')
+  const titleParam = searchParams.get('title')
+  const tagsParam = searchParams.get('tags')
+
+  if (loading) {
+    return (
+      <div
+        role='status'
+        aria-busy='true'
+        aria-label='Loading stories'
+        className='grid grid-cols-1 sm:grid-cols-2 gap-6'
+      >
+        <span className='sr-only'>Loading stories...</span>
+        {[...Array(6)].map((_, idx) => (
+          <PostCardSkeleton key={idx} />
+        ))}
+      </div>
+    )
+  }
+
+  if (posts.length === 0) {
+    return (
+      <div className='neo-surface rounded-3xl p-10 sm:p-14 text-center shadow-card flex flex-col items-center justify-center gap-4'>
+        <div className='w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center'>
+          {isSearchMode ? (
+            <FiSearch className='w-7 h-7' />
+          ) : (
+            <FiBookOpen className='w-7 h-7' />
+          )}
+        </div>
+        <div className='space-y-1.5 max-w-md'>
+          <h2 className='text-xl sm:text-2xl font-bold text-slate-900 dark:text-white'>
+            {isSearchMode ? 'No matching stories found' : 'No posts published yet'}
+          </h2>
+          <p className='text-sm text-slate-500 dark:text-zinc-400'>
+            {isSearchMode
+              ? 'Try adjusting your keywords or clearing the active tag filters.'
+              : 'Be the first to share a story on Neo Blogs using the composer.'}
+          </p>
+        </div>
+        {isSearchMode && (
+          <Link
+            to='/posts'
+            className='mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm transition-all'
+          >
+            <FiX className='w-4 h-4' />
+            <span>Back to All Stories</span>
+          </Link>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className='space-y-5'>
+      {isSearchMode && (
+        <div className='neo-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2 text-sm'>
+            <span className='font-bold text-slate-900 dark:text-white'>
+              {pageInfo?.totalPosts ?? posts.length}{' '}
+              {(pageInfo?.totalPosts ?? posts.length) === 1
+                ? 'result'
+                : 'results'}
+            </span>
+            {titleParam && titleParam !== 'none' && (
+              <span className='px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30'>
+                Title: {titleParam}
+              </span>
+            )}
+            {tagsParam && tagsParam !== 'none' && (
+              <span className='px-2.5 py-0.5 rounded-full text-xs font-medium bg-violet-50 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/30'>
+                Tags: {tagsParam}
+              </span>
+            )}
+          </div>
+          <Link
+            to='/posts'
+            className='inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline'
+          >
+            <FiX className='w-3.5 h-3.5' />
+            <span>Clear filters</span>
+          </Link>
+        </div>
+      )}
+
+      <div className='grid grid-cols-1 sm:grid-cols-2 gap-6'>
+        {posts.map((post) => (
+          <Post key={post._id} post={post} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export default Posts
