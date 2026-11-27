@@ -14,7 +14,7 @@ import { signUp } from '../../services/auth'
 import { useAppDispatch } from '../../store/hooks'
 import type { SignUpFormData } from '../../types'
 
-function SignUp() {
+function SignUp({ redirectTo = '/posts' }: { redirectTo?: string }) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
@@ -41,7 +41,7 @@ function SignUp() {
       toast.error('Passwords Do Not Match!')
       return
     }
-    dispatch(signUp(formData, navigate))
+    dispatch(signUp(formData, navigate, redirectTo))
   }
 
   return (
@@ -67,7 +67,7 @@ function SignUp() {
             value={name}
             onChange={handleOnChange}
             placeholder='Alex Morgan'
-            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all'
+            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
         </div>
       </div>
@@ -89,7 +89,7 @@ function SignUp() {
             value={email}
             onChange={handleOnChange}
             placeholder='you@example.com'
-            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all'
+            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
         </div>
       </div>
@@ -110,8 +110,10 @@ function SignUp() {
             required
             value={password}
             onChange={handleOnChange}
-            placeholder='Create a password'
-            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-10 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all'
+            placeholder='Create a password (min. 6 characters)'
+            minLength={6}
+            autoComplete='new-password'
+            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-10 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
           <button
             type='button'
@@ -145,14 +147,16 @@ function SignUp() {
             value={confirmPassword}
             onChange={handleOnChange}
             placeholder='Confirm your password'
-            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all'
+            minLength={6}
+            autoComplete='new-password'
+            className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
         </div>
       </div>
 
       <button
         type='submit'
-        className='mt-2 w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-md shadow-indigo-500/20 hover:shadow-lg transition-all flex items-center justify-center gap-2'
+        className='btn-anim btn-sheen mt-2 w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-md shadow-indigo-500/20 hover:shadow-lg flex items-center justify-center gap-2'
       >
         <span>Create Account</span>
         <FiArrowRight className='w-4 h-4' />

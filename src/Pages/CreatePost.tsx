@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import {
   FiArrowLeft,
+  FiCalendar,
   FiCheck,
   FiClock,
   FiFeather,
   FiImage,
   FiLoader,
+  FiRotateCcw,
+  FiSave,
+  FiSend,
   FiUploadCloud,
   FiX,
 } from 'react-icons/fi'
@@ -19,11 +23,14 @@ import { setEditPost } from '../slices/postsSlice'
 import { logUserOut } from '../slices/authSlice'
 import { checkUserToken } from '../services/checkUserToken'
 import { stripHtml, uploadImageToCloudinary } from '../utils/uploadImage'
+import { formatDateTime, toLocalInputValue } from '../utils/format'
+import { getApiError } from '../utils/apiError'
+import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import TagsInput from '../components/Form/TagsInput'
 import RichTextEditor from '../components/Form/RichTextEditor'
 import EditorSkeleton from '../components/Skeletons/EditorSkeleton'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
-import type { NewPostPayload, PostItem } from '../types'
+import type { NewPostPayload, PostItem, PostStatus } from '../types'
 
 const SUGGESTED_TAGS = [
   'Technology',
@@ -34,15 +41,58 @@ const SUGGESTED_TAGS = [
   'Opinion',
 ]
 
+/* ----------------------------- local autosave ----------------------------- */
+
+interface AutosaveData {
+  title: string
+  message: string
+  tags: string[]
+  thumbnailUrl: string
+  savedAt: number
+}
+
+const autosaveKey = (id?: string) => `neo_blogs_autosave_${id ?? 'new'}`
+
+function readAutosave(id?: string): AutosaveData | null {
+  try {
+    const raw = localStorage.getItem(autosaveKey(id))
+    return raw ? (JSON.parse(raw) as AutosaveData) : null
+  } catch {
+    return null
+  }
+}
+
+function writeAutosave(id: string | undefined, data: AutosaveData) {
+  try {
+    localStorage.setItem(autosaveKey(id), JSON.stringify(data))
+  } catch {
+    // Storage full or unavailable: autosave is best-effort
+  }
+}
+
+function clearAutosave(id?: string) {
+  try {
+    localStorage.removeItem(autosaveKey(id))
+  } catch {
+    // ignore
+  }
+}
+
+function hasDraftContent(d: Pick<AutosaveData, 'title' | 'message' | 'tags'>): boolean {
+  return Boolean(d.title.trim()) || stripHtml(d.message).length > 0 || /<img/i.test(d.message) || d.tags.length > 0
+}
+
+/* -------------------------------------------------------------------------- */
+
 function CreatePost() {
   const { id } = useParams<{ id?: string }>()
   const isEditMode = Boolean(id)
 
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
+  const location = useLocation()
   const thumbnailInputRef = useRef<HTMLInputElement | null>(null)
 
-  const { editPost } = useAppSelector((state) => state.posts)
   const { user } = useAppSelector((state) => state.auth)
 
   const [title, setTitle] = useState('')
@@ -54,6 +104,27 @@ function CreatePost() {
   const [initialLoading, setInitialLoading] = useState(isEditMode)
   const [uploadingImages, setUploadingImages] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
+
+  // Publishing options (not used when editing an already-published story)
+  const [postStatus, setPostStatus] = useState<PostStatus | null>(null)
+  const [publishMode, setPublishMode] = useState<'now' | 'schedule'>('now')
+  const [scheduleAt, setScheduleAt] = useState('')
+
+  // Local autosave recovery
+  const [restorable, setRestorable] = useState<AutosaveData | null>(null)
+  const [autosaveReady, setAutosaveReady] = useState(false)
+  const [lastAutosave, setLastAutosave] = useState<number | null>(null)
+  const baseline = useRef<{ title: string; message: string; tags: string[] }>({
+    title: '',
+    message: '',
+    tags: [],
+  })
+
+  const isPublishedEdit = isEditMode && postStatus === 'published'
+  const busy = submitting || savingDraft
+
+  useDocumentMeta({ title: isEditMode ? 'Edit story' : 'Write a story' })
 
   // Auth guard
   useEffect(() => {
@@ -64,11 +135,15 @@ function CreatePost() {
       } else {
         toast.info('Please sign in to write a story')
       }
-      navigate('/auth', { replace: true })
+      navigate('/auth', {
+        replace: true,
+        state: { from: location.pathname },
+      })
     }
-  }, [user, dispatch, navigate])
+  }, [user, dispatch, navigate, location.pathname])
 
-  // Load post when editing (/edit/:id)
+  // Load post when editing (/edit/:id). Always fetch fresh from the server so
+  // drafts and scheduled stories (which are not in the public feed) load too.
   useEffect(() => {
     if (!isEditMode || !user || !id) return
 
@@ -83,18 +158,23 @@ function CreatePost() {
         navigate('/posts', { replace: true })
         return
       }
-      setTitle(post.title || '')
+      setTitle(post.status === 'draft' && post.title === 'Untitled draft' ? '' : post.title || '')
       setMessage(post.message || '')
       setTagInputs(post.tags || [])
       setThumbnailUrl(post.selectedFile || '')
       setThumbnailPreview(post.selectedFile || '')
       setThumbnailFile(null)
+      setPostStatus(post.status ?? 'published')
+      if (post.status === 'scheduled' && post.publishAt) {
+        setPublishMode('schedule')
+        setScheduleAt(toLocalInputValue(new Date(post.publishAt)))
+      }
+      baseline.current = {
+        title: post.status === 'draft' && post.title === 'Untitled draft' ? '' : post.title || '',
+        message: post.message || '',
+        tags: post.tags || [],
+      }
       setInitialLoading(false)
-    }
-
-    if (editPost && editPost._id === id) {
-      hydratePost(editPost)
-      return
     }
 
     let active = true
@@ -116,21 +196,55 @@ function CreatePost() {
     return () => {
       active = false
     }
-  }, [isEditMode, id, editPost, user, dispatch, navigate])
+  }, [isEditMode, id, user, dispatch, navigate])
 
-  // Reset fields if switching from /edit/:id back to /create
+  // Clear any stale edit state when starting a brand new story
   useEffect(() => {
     if (!isEditMode) {
       dispatch(setEditPost(null))
-      setTitle('')
-      setMessage('')
-      setTagInputs([])
-      setThumbnailFile(null)
-      setThumbnailUrl('')
-      setThumbnailPreview('')
       setInitialLoading(false)
     }
   }, [isEditMode, dispatch])
+
+  // Once the story has loaded, offer to restore an unsaved local copy.
+  const checkedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (initialLoading) return
+    const marker = id ?? 'new'
+    if (checkedFor.current === marker) return
+    checkedFor.current = marker
+
+    const saved = readAutosave(id)
+    const differs =
+      saved &&
+      hasDraftContent(saved) &&
+      (saved.title !== baseline.current.title ||
+        saved.message !== baseline.current.message ||
+        saved.tags.join('|') !== baseline.current.tags.join('|'))
+
+    if (saved && differs) {
+      setRestorable(saved)
+    } else {
+      if (saved) clearAutosave(id)
+      setAutosaveReady(true)
+    }
+  }, [initialLoading, id])
+
+  // Debounced local autosave so a closed tab or crash never loses the text.
+  useEffect(() => {
+    if (!autosaveReady || initialLoading) return
+    const timer = window.setTimeout(() => {
+      const current = { title, message, tags: tagInputs }
+      if (!hasDraftContent(current)) {
+        clearAutosave(id)
+        return
+      }
+      const savedAt = Date.now()
+      writeAutosave(id, { ...current, thumbnailUrl, savedAt })
+      setLastAutosave(savedAt)
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [title, message, tagInputs, thumbnailUrl, id, autosaveReady, initialLoading])
 
   useEffect(() => {
     return () => {
@@ -139,6 +253,26 @@ function CreatePost() {
       }
     }
   }, [thumbnailPreview])
+
+  const handleRestore = () => {
+    if (!restorable) return
+    setTitle(restorable.title)
+    setMessage(restorable.message)
+    setTagInputs(restorable.tags)
+    if (restorable.thumbnailUrl) {
+      setThumbnailUrl(restorable.thumbnailUrl)
+      setThumbnailPreview(restorable.thumbnailUrl)
+    }
+    setRestorable(null)
+    setAutosaveReady(true)
+    toast.success('Unsaved changes restored')
+  }
+
+  const handleDiscardRestore = () => {
+    clearAutosave(id)
+    setRestorable(null)
+    setAutosaveReady(true)
+  }
 
   const handleThumbnailChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -169,6 +303,7 @@ function CreatePost() {
     setMessage('')
     setTagInputs([])
     handleRemoveThumbnail()
+    clearAutosave(id)
   }
 
   const handleCancel = () => {
@@ -176,25 +311,16 @@ function CreatePost() {
     navigate(-1)
   }
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-
+  /**
+   * Saves the story either as a draft or as a live/scheduled story.
+   * Drafts skip the "title and content required" checks so half-written
+   * ideas can be saved.
+   */
+  const persist = async (target: 'draft' | 'publish') => {
     if (!user || !checkUserToken()) {
       toast.info('Session Expired!')
       dispatch(logUserOut())
-      navigate('/auth')
-      return
-    }
-
-    if (!title.trim()) {
-      toast.error('Please enter a blog title')
-      return
-    }
-
-    const hasText = stripHtml(message).length > 0
-    const hasEmbeddedImage = /<img/i.test(message)
-    if (!hasText && !hasEmbeddedImage) {
-      toast.error('Please add content to your blog story')
+      navigate('/auth', { state: { from: location.pathname } })
       return
     }
 
@@ -203,57 +329,116 @@ function CreatePost() {
       return
     }
 
-    setSubmitting(true)
+    let status: PostStatus
+    let publishAt: string | undefined
+
+    if (target === 'draft') {
+      status = 'draft'
+    } else {
+      if (!title.trim()) {
+        toast.error('Please enter a blog title')
+        return
+      }
+      const hasText = stripHtml(message).length > 0
+      const hasEmbeddedImage = /<img/i.test(message)
+      if (!hasText && !hasEmbeddedImage) {
+        toast.error('Please add content to your blog story')
+        return
+      }
+
+      if (isPublishedEdit) {
+        status = 'published'
+      } else if (publishMode === 'schedule') {
+        const when = scheduleAt ? new Date(scheduleAt) : null
+        if (!when || Number.isNaN(when.getTime())) {
+          toast.error('Choose a date and time to schedule this story')
+          return
+        }
+        if (when.getTime() <= Date.now()) {
+          toast.error('Scheduled time must be in the future')
+          return
+        }
+        status = 'scheduled'
+        publishAt = when.toISOString()
+      } else {
+        status = 'published'
+      }
+    }
+
+    const setBusy = target === 'draft' ? setSavingDraft : setSubmitting
+    setBusy(true)
     try {
       let finalThumbnail = thumbnailUrl
       if (thumbnailFile) {
         finalThumbnail = await uploadImageToCloudinary(thumbnailFile)
       }
 
-      if (isEditMode && id) {
-        const updatedPayload: Partial<PostItem> = {
-          ...(editPost || {}),
-          title: title.trim(),
-          message,
-          tags: tagInputs,
-          selectedFile: finalThumbnail,
-        }
-        const saved = await dispatch(updatePost(updatedPayload, id))
-        dispatch(setEditPost(null))
-        toast.success('Story updated successfully!')
-        navigate(`/post/${saved?._id || id}`)
-      } else {
-        const newPost: NewPostPayload = {
-          title: title.trim(),
-          message,
-          tags: tagInputs,
-          selectedFile: finalThumbnail,
-          name: user.result.name,
-          creator: user.result._id,
-          createdAt: new Date().toISOString(),
-        }
-        const created = await dispatch(createPost(newPost))
-        toast.success('Story published successfully!')
-        navigate(created?._id ? `/post/${created._id}` : '/posts')
+      const payload: NewPostPayload = {
+        title: title.trim(),
+        message,
+        tags: tagInputs,
+        selectedFile: finalThumbnail,
+        status,
+        publishAt,
       }
+
+      const saved =
+        isEditMode && id
+          ? await dispatch(updatePost(payload, id))
+          : await dispatch(createPost(payload))
+
+      clearAutosave(id)
+      clearAutosave(saved._id)
+      dispatch(setEditPost(null))
+
+      if (status === 'draft') {
+        toast.success('Draft saved')
+        setThumbnailUrl(finalThumbnail || '')
+        setThumbnailFile(null)
+        setPostStatus('draft')
+        setLastAutosave(null)
+        if (!isEditMode) {
+          // Continue editing the same draft rather than creating copies on every save.
+          navigate(`/edit/${saved._id}`, { replace: true })
+        }
+        return
+      }
+
+      if (status === 'scheduled') {
+        toast.success(`Story scheduled for ${formatDateTime(publishAt)}`)
+        navigate('/dashboard')
+        return
+      }
+
+      toast.success(isEditMode && isPublishedEdit ? 'Story updated successfully!' : 'Story published successfully!')
+      navigate(`/post/${saved._id}`)
     } catch (error) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : 'Something went wrong while saving your story'
-      toast.error(msg)
+      toast.error(getApiError(error, 'Something went wrong while saving your story'))
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
+  }
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    persist('publish')
   }
 
   const plainText = stripHtml(message)
   const wordCount = plainText ? plainText.split(/\s+/).length : 0
   const readMins = Math.max(1, Math.ceil(wordCount / 180))
+  const minSchedule = useMemo(() => toLocalInputValue(new Date()), [])
 
   if (initialLoading) {
     return <EditorSkeleton />
   }
+
+  const primaryLabel = isPublishedEdit
+    ? 'Save Changes'
+    : publishMode === 'schedule'
+    ? 'Schedule Story'
+    : 'Publish Story'
+  const primaryBusyLabel = isPublishedEdit ? 'Saving...' : publishMode === 'schedule' ? 'Scheduling...' : 'Publishing...'
 
   return (
     <div className='max-w-4xl mx-auto space-y-6'>
@@ -275,8 +460,48 @@ function CreatePost() {
             <FiClock className='w-3.5 h-3.5' />
             <span>{readMins} min read</span>
           </span>
+          {lastAutosave && (
+            <>
+              <span className='text-slate-300 dark:text-zinc-700 hidden sm:inline'>•</span>
+              <span className='hidden sm:inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400' role='status'>
+                <FiCheck className='w-3.5 h-3.5' />
+                <span>Autosaved on this device</span>
+              </span>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Restore banner */}
+      {restorable && (
+        <div
+          role='alert'
+          className='animate-fade-up rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3'
+        >
+          <div className='flex items-center gap-2.5 text-sm text-indigo-800 dark:text-indigo-200'>
+            <FiRotateCcw className='w-4 h-4 shrink-0' />
+            <span>
+              We found unsaved changes from {formatDateTime(new Date(restorable.savedAt).toISOString())}. Restore them?
+            </span>
+          </div>
+          <div className='flex gap-2'>
+            <button
+              type='button'
+              onClick={handleRestore}
+              className='btn-anim px-4 py-1.5 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500'
+            >
+              Restore
+            </button>
+            <button
+              type='button'
+              onClick={handleDiscardRestore}
+              className='px-4 py-1.5 rounded-lg text-sm font-semibold text-indigo-700 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors'
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Editor Card */}
       <form
@@ -300,8 +525,20 @@ function CreatePost() {
             </div>
           </div>
           {isEditMode && (
-            <span className='px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'>
-              Editing Mode
+            <span
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                postStatus === 'draft'
+                  ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
+                  : postStatus === 'scheduled'
+                  ? 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                  : 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+              }`}
+            >
+              {postStatus === 'draft'
+                ? 'Draft'
+                : postStatus === 'scheduled'
+                ? 'Scheduled'
+                : 'Editing Mode'}
             </span>
           )}
         </div>
@@ -390,12 +627,11 @@ function CreatePost() {
           <input
             id='blog-title'
             type='text'
-            required
             maxLength={120}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder='Enter an engaging headline for your blog...'
-            className='w-full rounded-2xl border border-slate-200 dark:border-zinc-700/80 bg-white/85 dark:bg-zinc-900/70 px-4 py-3 text-base sm:text-lg font-bold text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all'
+            className='w-full rounded-2xl border border-slate-200 dark:border-zinc-700/80 bg-white/85 dark:bg-zinc-900/70 px-4 py-3 text-base sm:text-lg font-bold text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
         </div>
 
@@ -420,6 +656,7 @@ function CreatePost() {
                   key={tag}
                   type='button'
                   onClick={() => toggleSuggestedTag(tag)}
+                  aria-pressed={active}
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                     active
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -445,14 +682,72 @@ function CreatePost() {
           />
         </div>
 
+        {/* Publishing options: publish now or schedule */}
+        {!isPublishedEdit && (
+          <fieldset className='rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/40 p-4 space-y-3'>
+            <legend className='px-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300 flex items-center gap-1.5'>
+              <FiCalendar className='w-3.5 h-3.5 text-indigo-500' />
+              Publishing
+            </legend>
+            <div className='flex flex-wrap gap-2'>
+              {(
+                [
+                  ['now', 'Publish immediately'],
+                  ['schedule', 'Schedule for later'],
+                ] as const
+              ).map(([value, label]) => (
+                <label
+                  key={value}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-semibold cursor-pointer transition-all focus-within:ring-4 focus-within:ring-indigo-500/20 ${
+                    publishMode === value
+                      ? 'bg-white dark:bg-zinc-800 border-indigo-400 dark:border-indigo-500/60 text-indigo-700 dark:text-indigo-300 shadow-sm'
+                      : 'border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-indigo-300'
+                  }`}
+                >
+                  <input
+                    type='radio'
+                    name='publish-mode'
+                    value={value}
+                    checked={publishMode === value}
+                    onChange={() => setPublishMode(value)}
+                    className='sr-only'
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {publishMode === 'schedule' && (
+              <div className='animate-fade-in space-y-1.5'>
+                <label
+                  htmlFor='schedule-at'
+                  className='block text-xs font-semibold text-slate-600 dark:text-zinc-300'
+                >
+                  Go live on
+                </label>
+                <input
+                  id='schedule-at'
+                  type='datetime-local'
+                  value={scheduleAt}
+                  min={minSchedule}
+                  onChange={(e) => setScheduleAt(e.target.value)}
+                  className='rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 px-3.5 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all'
+                />
+                <p className='text-[11px] text-slate-400 dark:text-zinc-500'>
+                  The story stays private until then. Times use your local timezone.
+                </p>
+              </div>
+            )}
+          </fieldset>
+        )}
+
         {/* Footer Actions */}
         <div className='pt-4 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-3'>
           {isEditMode ? (
             <button
               type='button'
               onClick={handleCancel}
-              disabled={submitting}
-              className='px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors'
+              disabled={busy}
+              className='px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors disabled:opacity-60'
             >
               Cancel
             </button>
@@ -460,27 +755,54 @@ function CreatePost() {
             <button
               type='button'
               onClick={handleClear}
-              disabled={submitting}
-              className='px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors'
+              disabled={busy}
+              className='px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors disabled:opacity-60'
             >
               Clear
             </button>
           )}
 
+          {!isPublishedEdit && (
+            <button
+              type='button'
+              onClick={() => persist('draft')}
+              disabled={busy || uploadingImages}
+              className='btn-anim inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 border border-indigo-200/70 dark:border-indigo-500/30 disabled:opacity-60 disabled:cursor-not-allowed'
+            >
+              {savingDraft ? (
+                <>
+                  <FiLoader className='w-4 h-4 animate-spin' />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <FiSave className='w-4 h-4' />
+                  <span>Save Draft</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type='submit'
-            disabled={submitting || uploadingImages}
-            className='inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-md shadow-indigo-500/25 hover:shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed'
+            disabled={busy || uploadingImages}
+            className='btn-anim btn-sheen inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-md shadow-indigo-500/25 hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed'
           >
             {submitting ? (
               <>
                 <FiLoader className='w-4 h-4 animate-spin' />
-                <span>{isEditMode ? 'Saving...' : 'Publishing...'}</span>
+                <span>{primaryBusyLabel}</span>
               </>
             ) : (
               <>
-                <FiCheck className='w-4 h-4' />
-                <span>{isEditMode ? 'Save Changes' : 'Publish Story'}</span>
+                {publishMode === 'schedule' && !isPublishedEdit ? (
+                  <FiCalendar className='w-4 h-4' />
+                ) : isPublishedEdit ? (
+                  <FiCheck className='w-4 h-4' />
+                ) : (
+                  <FiSend className='w-4 h-4' />
+                )}
+                <span>{primaryLabel}</span>
               </>
             )}
           </button>

@@ -1,30 +1,22 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FiTag, FiX } from 'react-icons/fi'
 
 import { useAppSelector } from '../../store/hooks'
+import { buildFeedUrl, parseFeedParams } from '../../utils/feedParams'
 import TagFilterSkeleton from '../Skeletons/TagFilterSkeleton'
+
+const COLLAPSED_COUNT = 12
 
 function TagFilterBar() {
   const { posts, pageInfo } = useAppSelector((state) => state.posts)
   const { loading } = useAppSelector((state) => state.loading)
   const location = useLocation()
   const navigate = useNavigate()
+  const [expanded, setExpanded] = useState(false)
 
-  const params = new URLSearchParams(location.search)
-  const rawTitle = params.get('title')
-  const activeTitle = rawTitle && rawTitle !== 'none' ? rawTitle : ''
-  const rawTags = params.get('tags')
-  const activeTags = useMemo(
-    () =>
-      rawTags && rawTags !== 'none'
-        ? rawTags
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean)
-        : [],
-    [rawTags]
-  )
+  const feedParams = useMemo(() => parseFeedParams(location.search), [location.search])
+  const activeTags = feedParams.tags
 
   const availableTags = useMemo(() => {
     const map = new Map<string, string>()
@@ -49,18 +41,22 @@ function TagFilterBar() {
 
   if (availableTags.length === 0) return null
 
+  // Keeps the search text, sort, date range and tab; only the tags change.
   const applyTags = (nextTags: string[]) => {
-    if (!activeTitle && nextTags.length === 0) {
-      navigate('/posts', { replace: true })
-      return
-    }
-    navigate(
-      `/posts?page=1&title=${encodeURIComponent(
-        activeTitle || 'none'
-      )}&tags=${encodeURIComponent(nextTags.join(',') || 'none')}`,
-      { replace: true }
-    )
+    navigate(buildFeedUrl({ ...feedParams, tags: nextTags, page: 1 }), {
+      replace: true,
+    })
   }
+
+  // Active tags always stay visible even when the list is collapsed.
+  const visibleTags = expanded
+    ? availableTags
+    : availableTags.filter(
+        (tag, i) =>
+          i < COLLAPSED_COUNT ||
+          activeTags.some((t) => t.toLowerCase() === tag.toLowerCase())
+      )
+  const hiddenCount = availableTags.length - visibleTags.length
 
   const toggleTag = (tag: string) => {
     const exists = activeTags.some(
@@ -91,7 +87,7 @@ function TagFilterBar() {
         All
       </button>
 
-      {availableTags.map((tag) => {
+      {visibleTags.map((tag) => {
         const isActive = activeTags.some(
           (t) => t.toLowerCase() === tag.toLowerCase()
         )
@@ -110,6 +106,17 @@ function TagFilterBar() {
           </button>
         )
       })}
+
+      {(hiddenCount > 0 || expanded) && availableTags.length > COLLAPSED_COUNT && (
+        <button
+          type='button'
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          className='px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors'
+        >
+          {expanded ? 'Show fewer' : `+${hiddenCount} more`}
+        </button>
+      )}
 
       {activeTags.length > 0 && (
         <button

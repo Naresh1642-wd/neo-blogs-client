@@ -1,21 +1,46 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Route } from 'react-router-dom'
 
 import './App.css'
 
 import Navbar from './components/Navbar'
+import AnimatedRoutes from './components/AnimatedRoutes'
+import VerifyBanner from './components/VerifyBanner'
+import OfflineBanner from './components/OfflineBanner'
+import RequireAuth from './components/RequireAuth'
 import Landing from './Pages/Landing'
 import Home from './Pages/Home'
 import PostDetails from './Pages/PostDetails'
 import CreatePost from './Pages/CreatePost'
 import Auth from './Pages/Auth'
+import TagPage from './Pages/TagPage'
+import Profile from './Pages/Profile'
+import Saved from './Pages/Saved'
+import Dashboard from './Pages/Dashboard'
+import Settings from './Pages/Settings'
+import ForgotPassword from './Pages/ForgotPassword'
+import ResetPassword from './Pages/ResetPassword'
+import VerifyEmail from './Pages/VerifyEmail'
+import GithubCallback from './Pages/GithubCallback'
+import NotFound from './Pages/NotFound'
 
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import PrivateRoute from './PrivateRoute'
 import type { ThemeMode } from './types'
+import { useAppDispatch, useAppSelector } from './store/hooks'
+import { checkUserToken } from './services/checkUserToken'
+import { refreshMe } from './services/user'
 
 function App() {
+  const dispatch = useAppDispatch()
+  const userId = useAppSelector((state) => state.auth.user?.result._id)
+
+  // Bookmarks, follows and the verified flag live on the server; refresh them on load / sign-in.
+  useEffect(() => {
+    if (userId && checkUserToken()) dispatch(refreshMe())
+  }, [userId, dispatch])
+
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('neo_blogs_theme')
     if (saved === 'dark' || saved === 'light') return saved
@@ -45,18 +70,41 @@ function App() {
   return (
     <div className='min-h-screen flex flex-col text-slate-900 dark:text-zinc-100'>
       <Router>
+        <a
+          href='#main-content'
+          className='sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg'
+        >
+          Skip to main content
+        </a>
         <Navbar theme={theme} toggleTheme={toggleTheme} />
-        <main className='flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'>
-          <Routes>
+        <VerifyBanner />
+        <main
+          id='main-content'
+          tabIndex={-1}
+          className='flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 focus:outline-none'
+        >
+          <AnimatedRoutes>
             <Route path='/' element={<Landing />} />
             <Route path='/posts' element={<Home />} />
             <Route path='/create' element={<CreatePost />} />
             <Route path='/edit/:id' element={<CreatePost />} />
             <Route path='/post/:id' element={<PostDetails />} />
+            <Route path='/tag/:tag' element={<TagPage />} />
+            <Route path='/profile/:id' element={<Profile />} />
+            <Route path='/forgot-password' element={<ForgotPassword />} />
+            <Route path='/reset-password/:token' element={<ResetPassword />} />
+            <Route path='/verify-email/:token' element={<VerifyEmail />} />
+            <Route path='/auth/github/callback' element={<GithubCallback />} />
+            <Route element={<RequireAuth />}>
+              <Route path='/dashboard' element={<Dashboard />} />
+              <Route path='/saved' element={<Saved />} />
+              <Route path='/settings' element={<Settings />} />
+            </Route>
             <Route path='/auth' element={<PrivateRoute />}>
               <Route path='/auth' element={<Auth />} />
             </Route>
-          </Routes>
+            <Route path='*' element={<NotFound />} />
+          </AnimatedRoutes>
         </main>
         <footer className='border-t border-slate-200/70 dark:border-zinc-800/70 bg-white/50 dark:bg-zinc-900/60 backdrop-blur-md'>
           <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400'>
@@ -70,6 +118,7 @@ function App() {
           </div>
         </footer>
       </Router>
+      <OfflineBanner />
       <ToastContainer
         position='top-right'
         autoClose={3000}

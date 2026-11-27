@@ -18,11 +18,13 @@ import TagFilterBar from '../Posts/TagFilterBar'
 import PaginationComp from '../Pagination'
 
 jest.mock('../../services/posts', () => ({
-  getPosts: () => () => Promise.resolve(),
-  getPostsBySearch: () => () => Promise.resolve(),
+  FEED_PAGE_SIZE: 6,
+  loadFeed: () => () => Promise.resolve(),
+  loadMoreFeed: () => () => Promise.resolve(),
   updatePost: () => () => Promise.resolve(),
   deletePost: () => () => Promise.resolve(),
   createPost: () => () => Promise.resolve(),
+  toggleLike: () => () => Promise.resolve(),
 }))
 
 function createTestStore(preloadedState: Partial<RootState>) {

@@ -1,19 +1,28 @@
-import { useLocation, useSearchParams, Link } from 'react-router-dom'
-import { FiSearch, FiX, FiBookOpen } from 'react-icons/fi'
+import { useMemo } from 'react'
+import { useLocation, Link } from 'react-router-dom'
+import { FiSearch, FiX, FiBookOpen, FiUsers } from 'react-icons/fi'
 
 import { useAppSelector } from '../../store/hooks'
+import { buildFeedUrl, isSearching, parseFeedParams } from '../../utils/feedParams'
 import Post from './Post/Post'
 import PostCardSkeleton from '../Skeletons/PostCardSkeleton'
 
 function Posts() {
   const { posts, pageInfo } = useAppSelector((state) => state.posts)
   const { loading } = useAppSelector((state) => state.loading)
-  const [searchParams] = useSearchParams()
   const location = useLocation()
 
-  const isSearchMode = location.search.includes('title')
-  const titleParam = searchParams.get('title')
-  const tagsParam = searchParams.get('tags')
+  const params = useMemo(() => parseFeedParams(location.search), [location.search])
+  const isSearchMode = isSearching(params)
+  const isFiltered =
+    isSearchMode || params.range !== 'any' || Boolean(params.author)
+  const isFollowing = params.feed === 'following'
+  // Removes only the text/tag search, keeping sort, range and the active tab.
+  const clearSearchUrl = buildFeedUrl({
+    sort: params.sort,
+    range: params.range,
+    feed: params.feed,
+  })
 
   if (loading) {
     return (
@@ -32,62 +41,69 @@ function Posts() {
   }
 
   if (posts.length === 0) {
+    const Icon = isFollowing ? FiUsers : isFiltered ? FiSearch : FiBookOpen
+    const heading = isFollowing
+      ? isFiltered
+        ? 'No matching stories from authors you follow'
+        : 'Nothing from your follows yet'
+      : isFiltered
+      ? 'No matching stories found'
+      : 'No posts published yet'
+    const body = isFollowing
+      ? isFiltered
+        ? 'Try adjusting your search or date filter, or switch back to all stories.'
+        : 'Follow authors from their story or profile page and their new posts will show up here.'
+      : isFiltered
+      ? 'Try adjusting your keywords, date range or the active tag filters.'
+      : 'Be the first to share a story on Neo Blogs using the composer.'
+
     return (
-      <div className='neo-surface rounded-3xl p-10 sm:p-14 text-center shadow-card flex flex-col items-center justify-center gap-4'>
-        <div className='w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center'>
-          {isSearchMode ? (
-            <FiSearch className='w-7 h-7' />
-          ) : (
-            <FiBookOpen className='w-7 h-7' />
-          )}
+      <div className='animate-scale-in neo-surface rounded-3xl p-10 sm:p-14 text-center shadow-card flex flex-col items-center justify-center gap-4'>
+        <div className='animate-float w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center'>
+          <Icon className='w-7 h-7' />
         </div>
         <div className='space-y-1.5 max-w-md'>
           <h2 className='text-xl sm:text-2xl font-bold text-slate-900 dark:text-white'>
-            {isSearchMode ? 'No matching stories found' : 'No posts published yet'}
+            {heading}
           </h2>
-          <p className='text-sm text-slate-500 dark:text-zinc-400'>
-            {isSearchMode
-              ? 'Try adjusting your keywords or clearing the active tag filters.'
-              : 'Be the first to share a story on Neo Blogs using the composer.'}
-          </p>
+          <p className='text-sm text-slate-500 dark:text-zinc-400'>{body}</p>
         </div>
-        {isSearchMode && (
+        {(isFiltered || isFollowing) && (
           <Link
-            to='/posts'
-            className='mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm transition-all'
+            to={isFiltered ? buildFeedUrl({ feed: params.feed }) : '/posts'}
+            className='btn-anim btn-sheen mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm hover:shadow-md'
           >
             <FiX className='w-4 h-4' />
-            <span>Back to All Stories</span>
+            <span>{isFiltered ? 'Clear filters' : 'Back to All Stories'}</span>
           </Link>
         )}
       </div>
     )
   }
 
+  const total = pageInfo?.totalPosts ?? posts.length
+
   return (
     <div className='space-y-5'>
       {isSearchMode && (
-        <div className='neo-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3'>
-          <div className='flex flex-wrap items-center gap-2 text-sm'>
+        <div className='animate-fade-in neo-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2 text-sm' role='status'>
             <span className='font-bold text-slate-900 dark:text-white'>
-              {pageInfo?.totalPosts ?? posts.length}{' '}
-              {(pageInfo?.totalPosts ?? posts.length) === 1
-                ? 'result'
-                : 'results'}
+              {total} {total === 1 ? 'result' : 'results'}
             </span>
-            {titleParam && titleParam !== 'none' && (
+            {params.title && (
               <span className='px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30'>
-                Title: {titleParam}
+                Search: {params.title}
               </span>
             )}
-            {tagsParam && tagsParam !== 'none' && (
+            {params.tags.length > 0 && (
               <span className='px-2.5 py-0.5 rounded-full text-xs font-medium bg-violet-50 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/30'>
-                Tags: {tagsParam}
+                Tags: {params.tags.join(', ')}
               </span>
             )}
           </div>
           <Link
-            to='/posts'
+            to={clearSearchUrl}
             className='inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline'
           >
             <FiX className='w-3.5 h-3.5' />
@@ -97,8 +113,8 @@ function Posts() {
       )}
 
       <div className='grid grid-cols-1 sm:grid-cols-2 gap-6'>
-        {posts.map((post) => (
-          <Post key={post._id} post={post} />
+        {posts.map((post, index) => (
+          <Post key={post._id} post={post} index={index} />
         ))}
       </div>
     </div>

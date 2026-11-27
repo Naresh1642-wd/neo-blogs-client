@@ -20,6 +20,11 @@ const postsSlice = createSlice({
     setPosts(state, action: PayloadAction<PostItem[]>) {
       state.posts = action.payload
     },
+    /** Infinite scroll: add the next page, skipping anything already shown. */
+    appendPosts(state, action: PayloadAction<PostItem[]>) {
+      const seen = new Set(state.posts.map((p) => p._id))
+      state.posts = [...state.posts, ...action.payload.filter((p) => !seen.has(p._id))]
+    },
     addNewPost(state, action: PayloadAction<PostItem>) {
       state.posts = [...state.posts, action.payload]
     },
@@ -42,6 +47,7 @@ const postsSlice = createSlice({
 
 export const {
   setPosts,
+  appendPosts,
   addNewPost,
   setEditPost,
   setUpdatePost,

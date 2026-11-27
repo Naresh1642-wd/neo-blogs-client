@@ -13,29 +13,33 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 
 import { setEditPost } from '../../../slices/postsSlice'
-import { deletePost, updatePost } from '../../../services/posts'
-import { logUserOut } from '../../../slices/authSlice'
-import { checkUserToken } from '../../../services/checkUserToken'
+import { deletePost, toggleLike } from '../../../services/posts'
 import { stripHtml } from '../../../utils/uploadImage'
-import { useAppDispatch, useAppSelector } from '../../../store/hooks'
+import { estimateReadTime } from '../../../utils/format'
+import { getApiError } from '../../../utils/apiError'
+import { useAuthGuard } from '../../../hooks/useAuthGuard'
+import { useAppDispatch } from '../../../store/hooks'
 import type { PostItem } from '../../../types'
 import ImageWithSkeleton from '../../Skeletons/ImageWithSkeleton'
+import UserAvatar from '../../UserAvatar'
+import BookmarkButton from '../../Post/BookmarkButton'
 
 TimeAgo.addLocale(en)
 const timeAgo = new TimeAgo('en-US')
 
-function estimateReadTime(text = ''): string {
-  const clean = stripHtml(text)
-  const words = clean.split(/\s+/).filter(Boolean).length
-  const mins = Math.max(1, Math.ceil(words / 180))
-  return `${mins} min read`
-}
-
 interface PostProps {
   post: PostItem
+  /** Position in the grid, used to stagger the entrance animation */
+  index?: number
+  /** For lists kept in local state: called with the updated post after a like. */
+  onChange?: (post: PostItem) => void
+  /** For lists kept in local state: called after the author deletes the post. */
+  onDeleted?: (postId: string) => void
+  /** Called after the viewer saves or un-saves the post. */
+  onBookmarkToggled?: (postId: string, saved: boolean) => void
 }
 
-function Post({ post }: PostProps) {
+function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostProps) {
   const {
     createdAt,
     creator,
@@ -46,10 +50,11 @@ function Post({ post }: PostProps) {
     selectedFile,
     tags = [],
     title = '',
+    authorAvatar,
   } = post
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { user } = useAppSelector((state) => state.auth)
+  const { user, guard } = useAuthGuard()
 
   const isAuthor = Boolean(user && user.result?._id === creator)
   const isLiked = Boolean(
@@ -57,28 +62,14 @@ function Post({ post }: PostProps) {
   )
   const excerpt = stripHtml(message)
 
-  const handleOnLike = () => {
-    if (!user) {
-      toast.error('You are not Logged In!')
-      return
+  const handleOnLike = async () => {
+    if (!guard('like stories')) return
+    try {
+      const updated = await dispatch(toggleLike(post._id))
+      onChange?.(updated)
+    } catch (error) {
+      toast.error(getApiError(error, 'Could not update your like'))
     }
-
-    if (!checkUserToken()) {
-      toast.info('Session Expired!')
-      dispatch(logUserOut())
-      return
-    }
-
-    const existingLike = likes.filter((like) => like === user.result._id)
-    const updatedPost: PostItem =
-      existingLike.length === 0
-        ? { ...post, likes: [...likes, user.result._id] }
-        : {
-            ...post,
-            likes: likes.filter((like) => like !== user.result._id),
-          }
-
-    dispatch(updatePost(updatedPost, post._id))
   }
 
   const handleEdit = () => {
@@ -86,21 +77,31 @@ function Post({ post }: PostProps) {
     navigate(`/edit/${post._id}`)
   }
 
-  const handleDelete = () => {
-    if (!checkUserToken()) {
-      toast.info('Session Expired!')
-      dispatch(logUserOut())
-      return
+  const handleDelete = async () => {
+    if (!guard()) return
+    if (!window.confirm('Delete this story? This cannot be undone.')) return
+    try {
+      await dispatch(deletePost(post._id))
+      onDeleted?.(post._id)
+      toast.success('Deleted Successfully!')
+    } catch (error) {
+      toast.error(getApiError(error, 'Could not delete this story'))
     }
-    dispatch(deletePost(post._id))
-    toast.success('Deleted Successfully!')
   }
 
   return (
-    <article className='group neo-surface rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-1 transition-all duration-300 flex flex-col'>
+    <article
+      style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}
+      className='group animate-fade-up neo-surface rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-1 transition-[transform,box-shadow] duration-300 flex flex-col'
+    >
       {/* Cover Media */}
       <div className='relative w-full h-52 overflow-hidden bg-slate-100 dark:bg-zinc-900 postImage'>
-        <Link to={`/post/${post._id}`} className='block w-full h-full'>
+        <Link
+          to={`/post/${post._id}`}
+          className='block w-full h-full'
+          aria-label={`Read ${title}`}
+          tabIndex={-1}
+        >
           {selectedFile && selectedFile !== '' ? (
             <ImageWithSkeleton
               alt={title || 'Post cover'}
@@ -128,6 +129,14 @@ function Post({ post }: PostProps) {
           <FiClock className='w-3 h-3' />
           <span>{estimateReadTime(message)}</span>
         </span>
+
+        {/* Save for later */}
+        <div className='absolute top-3 left-3 z-10'>
+          <BookmarkButton
+            postId={post._id}
+            onToggled={(saved) => onBookmarkToggled?.(post._id, saved)}
+          />
+        </div>
 
         {/* Author Quick Actions */}
         {isAuthor && (
@@ -161,18 +170,13 @@ function Post({ post }: PostProps) {
           {tags.length > 0 && (
             <div className='flex items-center gap-1.5 flex-wrap'>
               {tags.slice(0, 3).map((tag, index) => (
-                <button
+                <Link
                   key={index}
-                  type='button'
-                  onClick={() =>
-                    navigate(
-                      `/posts?page=1&title=none&tags=${encodeURIComponent(tag)}`
-                    )
-                  }
+                  to={`/tag/${encodeURIComponent(tag)}`}
                   className='inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors'
                 >
                   #{tag}
-                </button>
+                </Link>
               ))}
               {tags.length > 3 && (
                 <span className='text-[11px] font-semibold text-slate-400 dark:text-zinc-500'>
@@ -198,19 +202,21 @@ function Post({ post }: PostProps) {
         {/* Footer */}
         <div className='pt-3.5 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2'>
           {/* Author */}
-          <div className='flex items-center gap-2.5 min-w-0'>
-            <div className='w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-cyan-500 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-sm'>
-              {name?.charAt(0).toUpperCase() || 'A'}
-            </div>
+          <Link
+            to={`/profile/${creator}`}
+            className='flex items-center gap-2.5 min-w-0 group/author'
+            aria-label={`View ${name}'s profile`}
+          >
+            <UserAvatar name={name} src={authorAvatar} className='w-8 h-8 text-xs' />
             <div className='min-w-0'>
-              <p className='text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate'>
+              <p className='text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate group-hover/author:text-indigo-600 dark:group-hover/author:text-indigo-400 transition-colors'>
                 {name}
               </p>
               <p className='text-[11px] text-slate-400 dark:text-zinc-500 truncate'>
                 {createdAt ? timeAgo.format(new Date(createdAt)) : 'Recently'}
               </p>
             </div>
-          </div>
+          </Link>
 
           {/* Engagement & Read */}
           <div className='flex items-center gap-2 shrink-0'>
@@ -218,6 +224,8 @@ function Post({ post }: PostProps) {
               type='button'
               onClick={handleOnLike}
               title={isLiked ? 'Unlike' : 'Like'}
+              aria-pressed={isLiked}
+              aria-label={`${isLiked ? 'Unlike' : 'Like'} (${likes.length} likes)`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
                 isLiked
                   ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30'
@@ -233,8 +241,9 @@ function Post({ post }: PostProps) {
             </button>
 
             <Link
-              to={`/post/${post._id}`}
+              to={`/post/${post._id}#comments`}
               title='Comments'
+              aria-label={`${comments.length} comments`}
               className='inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:border-indigo-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors'
             >
               <FiMessageSquare className='w-3 h-3' />

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import TimeAgo from 'javascript-time-ago'
 import en from 'javascript-time-ago/locale/en'
@@ -9,6 +9,8 @@ import {
   FiClock,
   FiCalendar,
   FiEdit3,
+  FiEye,
+  FiLock,
 } from 'react-icons/fi'
 import { FaHeart } from 'react-icons/fa'
 import { toast } from 'react-toastify'
@@ -18,32 +20,37 @@ import { setEditPost } from '../slices/postsSlice'
 import PostDetailsSkeleton from '../components/Skeletons/PostDetailsSkeleton'
 import ImageWithSkeleton from '../components/Skeletons/ImageWithSkeleton'
 import * as api from '../api'
-import { updatePost } from '../services/posts'
-import { logUserOut } from '../slices/authSlice'
-import { checkUserToken } from '../services/checkUserToken'
+import { toggleLike } from '../services/posts'
 import { stripHtml } from '../utils/uploadImage'
+import { buildToc } from '../utils/toc'
+import { estimateReadTime, formatCount, formatDateTime } from '../utils/format'
+import { getApiError } from '../utils/apiError'
+import { useAuthGuard } from '../hooks/useAuthGuard'
+import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import PostDetailsComment from '../components/Posts/Post/PostDetailsComment'
+import ReadingProgress from '../components/Post/ReadingProgress'
+import TableOfContents from '../components/Post/TableOfContents'
+import ShareMenu from '../components/Post/ShareMenu'
+import BookmarkButton from '../components/Post/BookmarkButton'
+import FollowButton from '../components/Post/FollowButton'
+import RelatedPosts from '../components/Post/RelatedPosts'
+import UserAvatar from '../components/UserAvatar'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
-import type { PostComment, PostItem } from '../types'
+import type { PostItem } from '../types'
 
 TimeAgo.addLocale(en)
 const timeAgo = new TimeAgo('en-US')
 
-function estimateReadTime(text = ''): string {
-  const clean = stripHtml(text)
-  const words = clean.split(/\s+/).filter(Boolean).length
-  return `${Math.max(1, Math.ceil(words / 180))} min read`
-}
-
 function PostDetails() {
+  const { id: postId = '' } = useParams<{ id: string }>()
   const location = useLocation()
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const postId = location.pathname.split('/')[2] || ''
   const { loading } = useAppSelector((state) => state.loading)
-  const { user } = useAppSelector((state) => state.auth)
+  const { user, guard } = useAuthGuard()
   const [postData, setPostData] = useState<PostItem | null>(null)
   const [fetchError, setFetchError] = useState(false)
+  const articleRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     let active = true
@@ -68,58 +75,57 @@ function PostDetails() {
     }
   }, [postId, dispatch])
 
-  const handleOnLike = (likes: string[] = []) => {
-    if (!postData) return
-    if (!user) {
-      toast.error('You are not Logged In!')
-      return
+  // Count one view per browser session. The server ignores the author's own reads.
+  const viewedId = postData?._id
+  const viewedStatus = postData?.status
+  useEffect(() => {
+    if (!viewedId || viewedStatus === 'draft' || viewedStatus === 'scheduled') return
+    const key = `neo_blogs_viewed_${viewedId}`
+    try {
+      if (sessionStorage.getItem(key)) return
+      sessionStorage.setItem(key, '1')
+    } catch {
+      // sessionStorage unavailable: fall through and count the view
     }
+    api
+      .recordView(viewedId)
+      .then(({ data }) =>
+        setPostData((prev) => (prev && prev._id === viewedId ? { ...prev, views: data.views } : prev))
+      )
+      .catch(() => undefined)
+  }, [viewedId, viewedStatus])
 
-    if (!checkUserToken()) {
-      toast.info('Session Expired!')
-      dispatch(logUserOut())
-      return
-    }
+  // Deep link to #comments (from the feed's comment counter) once the page has rendered.
+  useEffect(() => {
+    if (!postData || location.hash !== '#comments') return
+    const timer = window.setTimeout(() => {
+      document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 450)
+    return () => window.clearTimeout(timer)
+  }, [postData, location.hash])
 
-    const existingLike = likes.filter((like) => like === user.result._id)
-    const updatedPost: PostItem =
-      existingLike.length === 0
-        ? { ...postData, likes: [...likes, user.result._id] }
-        : {
-            ...postData,
-            likes: likes.filter((like) => like !== user.result._id),
-          }
+  const message = postData?.message ?? ''
+  const isRichHtml = /<[a-z][\s\S]*>/i.test(message)
+  const { html: articleHtml, items: tocItems } = useMemo(
+    () => (isRichHtml ? buildToc(DOMPurify.sanitize(message)) : { html: '', items: [] }),
+    [isRichHtml, message]
+  )
 
-    setPostData(updatedPost)
-    dispatch(updatePost(updatedPost, postData._id))
-  }
+  const description = useMemo(() => stripHtml(message).slice(0, 160), [message])
+  useDocumentMeta({
+    title: postData?.title,
+    description: description || undefined,
+    image: postData?.selectedFile || undefined,
+    type: 'article',
+  })
 
-  const handleCommentDel = (delComment: PostComment) => {
-    if (!postData) return
-    if (!user) {
-      toast.error('You are not Logged In!')
-      return
-    }
-
-    if (!checkUserToken()) {
-      toast.info('Session Expired!')
-      dispatch(logUserOut())
-      return
-    }
-
-    if (
-      postData.comments
-        .map((comment) => comment._id)
-        .includes(delComment._id)
-    ) {
-      const updatedPost: PostItem = {
-        ...postData,
-        comments: postData.comments.filter(
-          (comment) => comment._id !== delComment._id
-        ),
-      }
-      setPostData(updatedPost)
-      dispatch(updatePost(updatedPost, postData._id))
+  const handleOnLike = async () => {
+    if (!postData || !guard('like stories')) return
+    try {
+      const updated = await dispatch(toggleLike(postData._id))
+      setPostData(updated)
+    } catch (error) {
+      toast.error(getApiError(error, 'Could not update your like'))
     }
   }
 
@@ -140,12 +146,12 @@ function PostDetails() {
           Story not found
         </h2>
         <p className='text-sm text-slate-500 dark:text-zinc-400'>
-          This story may have been removed or could not be loaded.
+          This story may have been removed, unpublished, or could not be loaded.
         </p>
         <button
           type='button'
           onClick={() => navigate('/posts')}
-          className='inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm transition-all'
+          className='btn-anim inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm'
         >
           <FiArrowLeft className='w-4 h-4' />
           <span>Back to Stories</span>
@@ -156,24 +162,28 @@ function PostDetails() {
 
   const {
     title,
-    message = '',
     name,
     creator,
     tags = [],
     selectedFile,
     createdAt,
     likes = [],
+    status,
+    publishAt,
+    views = 0,
+    authorAvatar,
   } = postData
 
   const isAuthor = Boolean(user && user.result?._id === creator)
   const isLiked = Boolean(
     user && likes.length > 0 && likes.includes(user.result?._id)
   )
-  const isRichHtml = /<[a-z][\s\S]*>/i.test(message)
-  const sanitizedHtml = isRichHtml ? DOMPurify.sanitize(message) : ''
+  const isLive = status !== 'draft' && status !== 'scheduled'
 
   return (
     <div className='max-w-4xl mx-auto space-y-6'>
+      <ReadingProgress targetRef={articleRef} />
+
       {/* Back Breadcrumb & Author Edit */}
       <div className='flex items-center justify-between gap-3'>
         <button
@@ -189,7 +199,7 @@ function PostDetails() {
           <button
             type='button'
             onClick={handleEdit}
-            className='inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-indigo-600 dark:text-indigo-300 neo-surface hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition-colors'
+            className='btn-anim inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-indigo-600 dark:text-indigo-300 neo-surface hover:bg-indigo-50 dark:hover:bg-indigo-500/20'
           >
             <FiEdit3 className='w-4 h-4' />
             <span>Edit Story</span>
@@ -197,8 +207,23 @@ function PostDetails() {
         )}
       </div>
 
+      {/* Only the author can open drafts and future-dated stories */}
+      {!isLive && (
+        <div
+          role='status'
+          className='rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200 flex items-center gap-2.5'
+        >
+          <FiLock className='w-4 h-4 shrink-0' />
+          <span>
+            {status === 'scheduled'
+              ? `Scheduled for ${formatDateTime(publishAt)}. Only you can see this until then.`
+              : 'This story is a draft. Only you can see it.'}
+          </span>
+        </div>
+      )}
+
       {/* Article Container */}
-      <article className='neo-surface rounded-3xl overflow-hidden shadow-card'>
+      <article ref={articleRef} className='neo-surface rounded-3xl overflow-hidden shadow-card'>
         {selectedFile && selectedFile !== '' && (
           <div className='w-full h-64 sm:h-96 overflow-hidden bg-slate-100 dark:bg-zinc-900 postDetailsImg'>
             <ImageWithSkeleton
@@ -215,12 +240,13 @@ function PostDetails() {
           {tags.length > 0 && (
             <div className='flex items-center flex-wrap gap-2'>
               {tags.map((tg, index) => (
-                <span
+                <Link
                   key={index}
-                  className='inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30'
+                  to={`/tag/${encodeURIComponent(tg)}`}
+                  className='inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors'
                 >
                   #{tg}
-                </span>
+                </Link>
               ))}
             </div>
           )}
@@ -233,14 +259,20 @@ function PostDetails() {
           {/* Author & Metadata Bar */}
           <div className='flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200/80 dark:border-zinc-800'>
             <div className='flex items-center gap-3'>
-              <div className='w-11 h-11 rounded-full bg-gradient-to-br from-indigo-600 to-cyan-500 text-white font-bold text-base flex items-center justify-center shadow-sm'>
-                {name?.charAt(0).toUpperCase() || 'A'}
-              </div>
+              <Link to={`/profile/${creator}`} aria-label={`View ${name}'s profile`}>
+                <UserAvatar name={name} src={authorAvatar} className='w-11 h-11 text-base' />
+              </Link>
               <div>
-                <p className='text-sm font-bold text-slate-900 dark:text-white'>
-                  {name}
-                </p>
-                <div className='flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-zinc-400'>
+                <div className='flex items-center gap-2.5 flex-wrap'>
+                  <Link
+                    to={`/profile/${creator}`}
+                    className='text-sm font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors'
+                  >
+                    {name}
+                  </Link>
+                  <FollowButton authorId={creator} authorName={name} size='sm' />
+                </div>
+                <div className='flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-zinc-400 mt-0.5'>
                   <span className='inline-flex items-center gap-1'>
                     <FiCalendar className='w-3.5 h-3.5' />
                     <span>
@@ -249,40 +281,58 @@ function PostDetails() {
                         : 'Recently'}
                     </span>
                   </span>
-                  <span>•</span>
+                  <span aria-hidden='true'>•</span>
                   <span className='inline-flex items-center gap-1'>
                     <FiClock className='w-3.5 h-3.5' />
                     <span>{estimateReadTime(message)}</span>
                   </span>
+                  {isLive && (
+                    <>
+                      <span aria-hidden='true'>•</span>
+                      <span className='inline-flex items-center gap-1' title={`${views} views`}>
+                        <FiEye className='w-3.5 h-3.5' />
+                        <span>
+                          {formatCount(views)} {views === 1 ? 'view' : 'views'}
+                        </span>
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
-            <button
-              type='button'
-              onClick={() => handleOnLike(likes)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold border transition-all ${
-                isLiked
-                  ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 shadow-sm'
-                  : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-rose-300 hover:text-rose-600 dark:hover:text-rose-400'
-              }`}
-            >
-              {isLiked ? (
-                <FaHeart className='w-4 h-4 text-rose-500' />
-              ) : (
-                <FiHeart className='w-4 h-4' />
-              )}
-              <span>
-                {likes.length} {likes.length === 1 ? 'Like' : 'Likes'}
-              </span>
-            </button>
+            <div className='flex flex-wrap items-center gap-2'>
+              <button
+                type='button'
+                onClick={handleOnLike}
+                aria-pressed={isLiked}
+                className={`btn-anim inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold border ${
+                  isLiked
+                    ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 shadow-sm'
+                    : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-rose-300 hover:text-rose-600 dark:hover:text-rose-400'
+                }`}
+              >
+                {isLiked ? (
+                  <FaHeart className='w-4 h-4 text-rose-500' />
+                ) : (
+                  <FiHeart className='w-4 h-4' />
+                )}
+                <span>
+                  {likes.length} {likes.length === 1 ? 'Like' : 'Likes'}
+                </span>
+              </button>
+              {isLive && <BookmarkButton postId={postData._id} variant='pill' />}
+              {isLive && <ShareMenu postId={postData._id} title={title} />}
+            </div>
           </div>
+
+          <TableOfContents key={postData._id} items={tocItems} />
 
           {/* Story Body (Rich HTML or Plain Text) */}
           {isRichHtml ? (
             <div
               className='neo-prose text-base sm:text-lg text-slate-700 dark:text-zinc-300'
-              dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+              dangerouslySetInnerHTML={{ __html: articleHtml }}
             />
           ) : (
             <div className='text-base sm:text-lg leading-relaxed text-slate-700 dark:text-zinc-300 whitespace-pre-line break-words'>
@@ -293,13 +343,9 @@ function PostDetails() {
       </article>
 
       {/* Discussion / Comments */}
-      <PostDetailsComment
-        user={user}
-        id={postId}
-        post={postData}
-        onPostUpdate={setPostData}
-        handleCommentDel={handleCommentDel}
-      />
+      <PostDetailsComment post={postData} onPostUpdate={setPostData} />
+
+      {isLive && <RelatedPosts postId={postData._id} />}
     </div>
   )
 }
