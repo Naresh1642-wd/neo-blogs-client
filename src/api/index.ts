@@ -1,5 +1,16 @@
 import axios from 'axios'
 import type {
+  AdminAccount,
+  AdminCommentRow,
+  AdminMe,
+  AdminOverview,
+  AdminPostRow,
+  AuditEntry,
+  AccessChange,
+  Paged,
+  RoleDef,
+  RolesResponse,
+  UserRole,
   AuthUser,
   AuthorProfile,
   MyPostsStats,
@@ -134,6 +145,83 @@ export const resetPassword = (
     password,
     confirmPassword,
   })
+
+// ADMIN
+export const adminLogin = (username: string, password: string) =>
+  API.post<AuthUser>('/admin/login', { username, password })
+
+export const getAdminMe = () => API.get<AdminMe>('/admin/me')
+
+export const getAdminOverview = () => API.get<AdminOverview>('/admin/overview')
+
+type ListQuery = Record<string, string | number | undefined>
+const clean = (q: ListQuery) =>
+  Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v !== undefined))
+
+// Admin: readers
+export const adminListUsers = (q: ListQuery) =>
+  API.get<Paged<AdminAccount>>('/admin/users', { params: clean(q) })
+export const adminSetUserStatus = (id: string, status: 'active' | 'suspended', reason?: string) =>
+  API.patch<AdminAccount>(`/admin/users/${id}/status`, { status, reason })
+export const adminSendUserReset = (id: string) =>
+  API.post<{ emailSent: boolean; message: string }>(`/admin/users/${id}/reset-password`)
+export const adminDeleteUser = (id: string, reason: string) =>
+  API.delete<{ message: string }>(`/admin/users/${id}`, { data: { reason } })
+
+// Admin: stories and comments
+export const adminListPosts = (q: ListQuery) =>
+  API.get<Paged<AdminPostRow>>('/admin/posts', { params: clean(q) })
+export const adminUnpublishPost = (id: string, reason: string) =>
+  API.patch(`/admin/posts/${id}/unpublish`, { reason })
+export const adminRestorePost = (id: string) => API.patch(`/admin/posts/${id}/restore`)
+export const adminDeletePost = (id: string, reason: string) =>
+  API.delete(`/admin/posts/${id}`, { data: { reason } })
+export const adminListComments = (q: ListQuery) =>
+  API.get<Paged<AdminCommentRow>>('/admin/comments', { params: clean(q) })
+export const adminDeleteComment = (postId: string, commentId: string, reason?: string) =>
+  API.delete(`/admin/posts/${postId}/comments/${commentId}`, { data: { reason } })
+
+// Super admin: staff accounts
+export const adminListAdmins = () =>
+  API.get<{ results: AdminAccount[]; grantable: string[] }>('/admin/admins')
+export const adminCreateAdmin = (data: {
+  username: string
+  name: string
+  password: string
+  role: 'admin' | 'superadmin'
+  roleId?: string | null
+  permissions: string[]
+}) => API.post<AdminAccount>('/admin/admins', data)
+
+// Super admin: roles module
+export const adminListRoles = () => API.get<RolesResponse>('/admin/roles')
+export const adminCreateRole = (data: Pick<RoleDef, 'name' | 'description' | 'permissions' | 'color'>) =>
+  API.post<RoleDef>('/admin/roles', data)
+export const adminUpdateRole = (id: string, data: Partial<Pick<RoleDef, 'name' | 'description' | 'permissions' | 'color'>>) =>
+  API.patch<RoleDef>(`/admin/roles/${id}`, data)
+export const adminDeleteRole = (id: string, reassignTo?: string) =>
+  API.delete(`/admin/roles/${id}`, { data: { reassignTo } })
+export const adminRoleMembers = (id: string) =>
+  API.get<{ results: AdminAccount[] }>(`/admin/roles/${id}/members`)
+export const adminSearchAccounts = (q: string) =>
+  API.get<{ results: AdminAccount[] }>('/admin/accounts', { params: { q } })
+export const adminSetAccess = (id: string, change: AccessChange) =>
+  API.patch<AdminAccount>(`/admin/accounts/${id}/access`, change)
+export const adminSetPermissions = (id: string, permissions: string[]) =>
+  API.patch<AdminAccount>(`/admin/admins/${id}/permissions`, { permissions })
+export const adminSetRole = (id: string, role: UserRole) =>
+  API.patch<AdminAccount>(`/admin/admins/${id}/role`, { role })
+export const adminSetAdminStatus = (id: string, status: 'active' | 'suspended', reason?: string) =>
+  API.patch<AdminAccount>(`/admin/admins/${id}/status`, { status, reason })
+export const adminSetPassword = (id: string, password: string) =>
+  API.post<{ message: string }>(`/admin/admins/${id}/password`, { password })
+export const adminDeleteAdmin = (id: string) => API.delete(`/admin/admins/${id}`)
+
+// Super admin: audit log
+export const adminListAudit = (q: ListQuery) =>
+  API.get<Paged<AuditEntry> & { actions: string[] }>('/admin/audit', { params: clean(q) })
+export const adminExportAudit = (q: ListQuery) =>
+  API.get<Blob>('/admin/audit/export', { params: clean(q), responseType: 'blob' })
 
 // ACCOUNT
 export const getMe = () => API.get<{ result: UserProfile }>('/user/me')

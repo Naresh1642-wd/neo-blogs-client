@@ -23,6 +23,16 @@ import ResetPassword from './Pages/ResetPassword'
 import VerifyEmail from './Pages/VerifyEmail'
 import GithubCallback from './Pages/GithubCallback'
 import NotFound from './Pages/NotFound'
+import RequireAdmin from './components/RequireAdmin'
+import AdminLogin from './Pages/AdminLogin'
+import AdminDashboard from './Pages/admin/AdminDashboard'
+import AdminLayout, { Gate } from './components/admin/AdminLayout'
+import AdminUsers from './Pages/admin/AdminUsers'
+import AdminPosts from './Pages/admin/AdminPosts'
+import AdminComments from './Pages/admin/AdminComments'
+import AdminAdmins from './Pages/admin/AdminAdmins'
+import AdminAudit from './Pages/admin/AdminAudit'
+import AdminRoles from './Pages/admin/AdminRoles'
 
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
@@ -99,6 +109,18 @@ function App() {
               <Route path='/dashboard' element={<Dashboard />} />
               <Route path='/saved' element={<Saved />} />
               <Route path='/settings' element={<Settings />} />
+            </Route>
+            <Route path='/admin/login' element={<AdminLogin />} />
+            <Route element={<RequireAdmin />}>
+              <Route element={<AdminLayout />}>
+                <Route path='/admin' element={<AdminDashboard />} />
+                <Route path='/admin/users' element={<Gate permission='users.view'><AdminUsers /></Gate>} />
+                <Route path='/admin/posts' element={<Gate permission='posts.view'><AdminPosts /></Gate>} />
+                <Route path='/admin/comments' element={<Gate permission='comments.moderate'><AdminComments /></Gate>} />
+                <Route path='/admin/admins' element={<Gate permission='admins.manage'><AdminAdmins /></Gate>} />
+                <Route path='/admin/roles' element={<Gate permission='roles.manage'><AdminRoles /></Gate>} />
+                <Route path='/admin/audit' element={<Gate permission='logs.view'><AdminAudit /></Gate>} />
+              </Route>
             </Route>
             <Route path='/auth' element={<PrivateRoute />}>
               <Route path='/auth' element={<Auth />} />

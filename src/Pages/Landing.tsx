@@ -6,6 +6,7 @@ import {
   FiTag,
   FiMessageSquare,
   FiBookOpen,
+  FiShield,
 } from 'react-icons/fi'
 import type { IconType } from 'react-icons'
 import { useAppSelector } from '../store/hooks'
@@ -119,6 +120,19 @@ function Landing() {
             >
               <FiBookOpen className='w-4 h-4 text-indigo-500' />
               <span>Continue without Login</span>
+              <FiArrowRight className='w-4 h-4 transition-transform duration-300 group-hover:translate-x-1' />
+            </button>
+          </div>
+
+          {/* Staff entrance: admins and the super admin both sign in here */}
+          <div style={{ ['--i' as string]: 5 }} className='pt-1'>
+            <button
+              type='button'
+              onClick={() => navigate('/admin/login')}
+              className='group btn-anim inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-300 bg-transparent hover:bg-indigo-50/70 dark:hover:bg-indigo-500/10 border border-dashed border-slate-300 dark:border-zinc-700 hover:border-indigo-300 dark:hover:border-indigo-500/50'
+            >
+              <FiShield className='w-4 h-4 text-indigo-500' />
+              <span>Admin Login</span>
               <FiArrowRight className='w-4 h-4 transition-transform duration-300 group-hover:translate-x-1' />
             </button>
           </div>

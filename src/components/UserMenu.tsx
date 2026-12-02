@@ -7,6 +7,7 @@ import {
   FiDownload,
   FiLogOut,
   FiSettings,
+  FiShield,
   FiUser,
 } from 'react-icons/fi'
 
@@ -123,6 +124,12 @@ function UserMenu() {
             <FiSettings className='w-4 h-4 text-indigo-500' />
             <span>Settings</span>
           </Link>
+          {(me.role === 'admin' || me.role === 'superadmin') && (
+            <Link role='menuitem' to='/admin' onClick={() => close(false)} className={itemClass}>
+              <FiShield className='w-4 h-4 text-indigo-500' />
+              <span>{me.role === 'superadmin' ? 'Super admin console' : 'Admin console'}</span>
+            </Link>
+          )}
           {canInstall && (
             <button
               type='button'
