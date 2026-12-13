@@ -24,6 +24,7 @@ import {
 } from '../../components/admin/adminUi'
 import Select from '../../components/ui/Select'
 import UserAvatar from '../../components/UserAvatar'
+import { ADMIN_PERMISSIONS, USER_ROLE, USER_STATUS } from '../../constants/domain'
 import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminAccount, AdminMe } from '../../types'
 import { getApiError } from '../../utils/apiError'
@@ -32,8 +33,8 @@ type Pending = { kind: 'suspend' | 'unsuspend' | 'reset' | 'delete'; user: Admin
 
 const STATUS_OPTIONS = [
   { value: 'all' as const, label: 'All readers' },
-  { value: 'active' as const, label: 'Active' },
-  { value: 'suspended' as const, label: 'Suspended' },
+  { value: USER_STATUS.ACTIVE, label: 'Active' },
+  { value: USER_STATUS.SUSPENDED, label: 'Suspended' },
 ]
 
 function AdminUsers() {
@@ -43,9 +44,8 @@ function AdminUsers() {
   const [page, setPage] = useState(1)
   const [pending, setPending] = useState<Pending>(null)
   const q = useDebounced(search.trim())
-  const isSuper = me.role === 'superadmin'
+  const isSuper = me.role === USER_ROLE.SUPERADMIN
   const [accessFor, setAccessFor] = useState<AdminAccount | null>(null)
-  // Only the super admin can promote readers, so only they need the role list.
   const { data: rolesData } = useAdminQuery(
     () => (isSuper ? api.adminListRoles().then((r) => r.data) : Promise.resolve(null)),
     `roles-${isSuper}`
@@ -72,8 +72,8 @@ function AdminUsers() {
   const confirm = async (reason: string) => {
     if (!pending) return
     const { kind, user } = pending
-    if (kind === 'suspend') return run(() => api.adminSetUserStatus(user._id, 'suspended', reason), `${user.name} was suspended`)
-    if (kind === 'unsuspend') return run(() => api.adminSetUserStatus(user._id, 'active'), `${user.name} can sign in again`)
+    if (kind === 'suspend') return run(() => api.adminSetUserStatus(user._id, USER_STATUS.SUSPENDED, reason), `${user.name} was suspended`)
+    if (kind === 'unsuspend') return run(() => api.adminSetUserStatus(user._id, USER_STATUS.ACTIVE), `${user.name} can sign in again`)
     if (kind === 'delete') return run(() => api.adminDeleteUser(user._id, reason), `${user.name} was deleted`)
     try {
       const { data: res } = await api.adminSendUserReset(user._id)
@@ -153,7 +153,7 @@ function AdminUsers() {
                   </td>
                   <td className={tdClass}>
                     <div className='flex flex-wrap gap-1'>
-                      {user.status === 'suspended' ? <Badge tone='red'>Suspended</Badge> : <Badge tone='green'>Active</Badge>}
+                      {user.status === USER_STATUS.SUSPENDED ? <Badge tone='red'>Suspended</Badge> : <Badge tone='green'>Active</Badge>}
                       {!user.emailVerified && <Badge tone='amber'>Unverified</Badge>}
                     </div>
                   </td>
@@ -161,8 +161,8 @@ function AdminUsers() {
                   <td className={`${tdClass} whitespace-nowrap text-slate-500 dark:text-zinc-400`}>{formatDate(user.joinedAt)}</td>
                   <td className={`${tdClass} text-right`}>
                     <div className='inline-flex flex-wrap justify-end gap-1.5'>
-                      {can(me, 'users.suspend') &&
-                        (user.status === 'suspended' ? (
+                      {can(me, ADMIN_PERMISSIONS.USERS_SUSPEND) &&
+                        (user.status === USER_STATUS.SUSPENDED ? (
                           <button type='button' onClick={() => setPending({ kind: 'unsuspend', user })} className={`${actionBtn} text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100`}>
                             <FiUnlock className='w-3.5 h-3.5' /> Unsuspend
                           </button>
@@ -171,7 +171,7 @@ function AdminUsers() {
                             <FiSlash className='w-3.5 h-3.5' /> Suspend
                           </button>
                         ))}
-                      {can(me, 'users.resetPassword') && (
+                      {can(me, ADMIN_PERMISSIONS.USERS_RESET_PASSWORD) && (
                         <button type='button' onClick={() => setPending({ kind: 'reset', user })} className={`${actionBtn} text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100`}>
                           <FiKey className='w-3.5 h-3.5' /> Reset password
                         </button>
@@ -181,7 +181,7 @@ function AdminUsers() {
                           <FiShield className='w-3.5 h-3.5' /> Make staff
                         </button>
                       )}
-                      {can(me, 'users.delete') && (
+                      {can(me, ADMIN_PERMISSIONS.USERS_DELETE) && (
                         <button type='button' onClick={() => setPending({ kind: 'delete', user })} className={`${actionBtn} text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100`}>
                           <FiTrash2 className='w-3.5 h-3.5' /> Delete
                         </button>
@@ -203,7 +203,7 @@ function AdminUsers() {
         onClose={() => setAccessFor(null)}
         onSaved={(updated) => {
           setAccessFor(null)
-          if (updated.role !== 'user') toast.info(`${updated.name} is now staff and is listed on the Admins page`)
+          if (updated.role !== USER_ROLE.USER) toast.info(`${updated.name} is now staff and is listed on the Admins page`)
           reload()
         }}
       />

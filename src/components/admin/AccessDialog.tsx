@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
 
 import * as api from '../../api'
+import { NO_ROLE_SENTINEL, USER_ROLE } from '../../constants/domain'
 import type { AdminAccount, RoleDef, UserRole } from '../../types'
 import { getApiError } from '../../utils/apiError'
 import Select from '../ui/Select'
@@ -12,35 +13,28 @@ import { PERMISSION_LABELS } from './adminUi'
 interface AccessDialogProps {
   account: AdminAccount | null
   roles: RoleDef[]
-  /** Pre-select a role (e.g. when adding someone from a role's member list). */
   presetRoleId?: string
   onClose: () => void
   onSaved: (updated: AdminAccount) => void
 }
 
 const TIERS: { value: UserRole; label: string }[] = [
-  { value: 'user', label: 'Reader (no staff access)' },
-  { value: 'admin', label: 'Admin (role-based)' },
-  { value: 'superadmin', label: 'Super admin (full control)' },
+  { value: USER_ROLE.USER, label: 'Reader (no staff access)' },
+  { value: USER_ROLE.ADMIN, label: 'Admin (role-based)' },
+  { value: USER_ROLE.SUPERADMIN, label: 'Super admin (full control)' },
 ]
 
-const NO_ROLE = '__none__'
-
-/**
- * One editor for everything an account can do: access level, custom role and
- * extra permissions, with a live preview of the resulting permissions.
- */
 function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: AccessDialogProps) {
-  const [tier, setTier] = useState<UserRole>('user')
-  const [roleId, setRoleId] = useState<string>(NO_ROLE)
+  const [tier, setTier] = useState<UserRole>(USER_ROLE.USER)
+  const [roleId, setRoleId] = useState<string>(NO_ROLE_SENTINEL)
   const [extras, setExtras] = useState<string[]>([])
   const [showExtras, setShowExtras] = useState(false)
 
   useEffect(() => {
     if (!account) return
-    const nextTier: UserRole = presetRoleId ? 'admin' : account.role
+    const nextTier: UserRole = presetRoleId ? USER_ROLE.ADMIN : account.role
     setTier(nextTier)
-    setRoleId(presetRoleId ?? account.roleId ?? NO_ROLE)
+    setRoleId(presetRoleId ?? account.roleId ?? NO_ROLE_SENTINEL)
     setExtras(account.extraPermissions ?? [])
     setShowExtras((account.extraPermissions ?? []).length > 0)
   }, [account, presetRoleId])
@@ -48,21 +42,24 @@ function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: Access
   const role = roles.find((r) => r._id === roleId)
   const rolePerms = useMemo(() => role?.permissions ?? [], [role])
   const effective = useMemo(() => {
-    if (tier === 'superadmin') return ['Everything, including admins, roles and the audit log']
-    if (tier === 'user') return []
+    if (tier === USER_ROLE.SUPERADMIN) return ['Everything, including admins, roles and the audit log']
+    if (tier === USER_ROLE.USER) return []
     return Array.from(new Set([...rolePerms, ...extras])).map((p) => PERMISSION_LABELS[p] ?? p)
   }, [tier, rolePerms, extras])
 
   const roleOptions = [
-    { value: NO_ROLE, label: 'No role (extra permissions only)' },
-    ...roles.map((r) => ({ value: r._id, label: `${r.name} · ${r.permissions.length} permission${r.permissions.length === 1 ? '' : 's'}` })),
+    { value: NO_ROLE_SENTINEL, label: 'No role (extra permissions only)' },
+    ...roles.map((r) => ({
+      value: r._id,
+      label: `${r.name} · ${r.permissions.length} permission${r.permissions.length === 1 ? '' : 's'}`,
+    })),
   ]
 
   const unchanged =
     account !== null &&
     tier === account.role &&
-    (tier !== 'admin' ||
-      ((account.roleId ?? NO_ROLE) === roleId &&
+    (tier !== USER_ROLE.ADMIN ||
+      ((account.roleId ?? NO_ROLE_SENTINEL) === roleId &&
         JSON.stringify([...(account.extraPermissions ?? [])].sort()) === JSON.stringify([...extras].sort())))
 
   const save = async () => {
@@ -70,8 +67,8 @@ function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: Access
     try {
       const { data } = await api.adminSetAccess(account._id, {
         role: tier,
-        roleId: tier === 'admin' && roleId !== NO_ROLE ? roleId : null,
-        permissions: tier === 'admin' ? extras.filter((p) => !rolePerms.includes(p)) : [],
+        roleId: tier === USER_ROLE.ADMIN && roleId !== NO_ROLE_SENTINEL ? roleId : null,
+        permissions: tier === USER_ROLE.ADMIN ? extras.filter((p) => !rolePerms.includes(p)) : [],
       })
       toast.success(`Access updated for ${account.name}`)
       onSaved(data)
@@ -80,7 +77,7 @@ function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: Access
     }
   }
 
-  const losingAccess = account && account.role !== 'user' && tier === 'user'
+  const losingAccess = account && account.role !== USER_ROLE.USER && tier === USER_ROLE.USER
 
   return (
     <ActionDialog
@@ -97,18 +94,18 @@ function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: Access
       <div className='space-y-4'>
         <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
           <Select label='Access level' showLabel value={tier} options={TIERS} onChange={setTier} className='w-full' />
-          {tier === 'admin' && (
+          {tier === USER_ROLE.ADMIN && (
             <Select label='Role' showLabel value={roleId} options={roleOptions} onChange={setRoleId} className='w-full' />
           )}
         </div>
 
-        {tier === 'admin' && roles.length === 0 && (
+        {tier === USER_ROLE.ADMIN && roles.length === 0 && (
           <p className='text-xs text-amber-700 dark:text-amber-300'>
             No roles exist yet. Create one on the Roles page, or grant extra permissions below.
           </p>
         )}
 
-        {tier === 'admin' && (
+        {tier === USER_ROLE.ADMIN && (
           <div>
             <button
               type='button'
@@ -132,7 +129,7 @@ function AccessDialog({ account, roles, presetRoleId, onClose, onSaved }: Access
           </p>
           {effective.length === 0 ? (
             <p className='text-sm text-slate-500 dark:text-zinc-400'>
-              {tier === 'user' ? 'Use the site as a normal reader. No admin console.' : 'Sign in to the console, but do nothing yet.'}
+              {tier === USER_ROLE.USER ? 'Use the site as a normal reader. No admin console.' : 'Sign in to the console, but do nothing yet.'}
             </p>
           ) : (
             <ul className='flex flex-wrap gap-1.5'>

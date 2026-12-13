@@ -12,6 +12,8 @@ import {
 } from 'react-icons/fi'
 import type { IconType } from 'react-icons'
 
+import { ADMIN_PERMISSIONS, USER_ROLE } from '../../constants/domain'
+import { ROUTES } from '../../constants/routes'
 import { logUserOut } from '../../slices/authSlice'
 import { useAppDispatch } from '../../store/hooks'
 import type { AdminMe } from '../../types'
@@ -20,32 +22,30 @@ interface Tab {
   to: string
   label: string
   icon: IconType
-  /** Shown only when the admin has this permission. */
   needs?: string
 }
 
 const TABS: Tab[] = [
-  { to: '/admin', label: 'Overview', icon: FiGrid },
-  { to: '/admin/users', label: 'Users', icon: FiUsers, needs: 'users.view' },
-  { to: '/admin/posts', label: 'Stories', icon: FiFileText, needs: 'posts.view' },
-  { to: '/admin/comments', label: 'Comments', icon: FiMessageSquare, needs: 'comments.moderate' },
-  { to: '/admin/admins', label: 'Admins', icon: FiShield, needs: 'admins.manage' },
-  { to: '/admin/roles', label: 'Roles', icon: FiKey, needs: 'roles.manage' },
-  { to: '/admin/audit', label: 'Audit log', icon: FiActivity, needs: 'logs.view' },
+  { to: ROUTES.ADMIN, label: 'Overview', icon: FiGrid },
+  { to: ROUTES.ADMIN_USERS, label: 'Users', icon: FiUsers, needs: ADMIN_PERMISSIONS.USERS_VIEW },
+  { to: ROUTES.ADMIN_POSTS, label: 'Stories', icon: FiFileText, needs: ADMIN_PERMISSIONS.POSTS_VIEW },
+  { to: ROUTES.ADMIN_COMMENTS, label: 'Comments', icon: FiMessageSquare, needs: ADMIN_PERMISSIONS.COMMENTS_MODERATE },
+  { to: ROUTES.ADMIN_ADMINS, label: 'Admins', icon: FiShield, needs: ADMIN_PERMISSIONS.ADMINS_MANAGE },
+  { to: ROUTES.ADMIN_ROLES, label: 'Roles', icon: FiKey, needs: ADMIN_PERMISSIONS.ROLES_MANAGE },
+  { to: ROUTES.ADMIN_AUDIT, label: 'Audit log', icon: FiActivity, needs: ADMIN_PERMISSIONS.LOGS_VIEW },
 ]
 
 export const can = (me: AdminMe, permission: string) => me.permissions.includes(permission)
 
-/** Shell for every admin page: title, role badge, section tabs and sign out. */
 function AdminLayout() {
   const me = useOutletContext<AdminMe>()
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const isSuper = me.role === 'superadmin'
+  const isSuper = me.role === USER_ROLE.SUPERADMIN
 
   const handleLogout = () => {
     dispatch(logUserOut())
-    navigate('/admin/login', { replace: true })
+    navigate(ROUTES.ADMIN_LOGIN, { replace: true })
   }
 
   return (
@@ -75,7 +75,7 @@ function AdminLayout() {
         </div>
         <div className='flex items-center gap-2'>
           <Link
-            to='/posts'
+            to={ROUTES.POSTS}
             className='btn-anim inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700'
           >
             <FiBookOpen className='w-4 h-4' />
@@ -122,7 +122,6 @@ function AdminLayout() {
 
 export default AdminLayout
 
-/** Wraps an admin page that needs a permission; shows a friendly message instead of an error. */
 export function Gate({ permission, children }: { permission: string; children: JSX.Element }) {
   const me = useOutletContext<AdminMe>()
   if (can(me, permission)) return children

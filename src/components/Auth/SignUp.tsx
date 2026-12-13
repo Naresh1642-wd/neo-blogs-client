@@ -10,11 +10,14 @@ import {
   FiArrowRight,
 } from 'react-icons/fi'
 
+import { MIN_PASSWORD_LENGTH } from '../../constants/limits'
+import { AUTH_MESSAGES } from '../../constants/messages'
+import { ROUTES } from '../../constants/routes'
 import { signUp } from '../../services/auth'
 import { useAppDispatch } from '../../store/hooks'
 import type { SignUpFormData } from '../../types'
 
-function SignUp({ redirectTo = '/posts' }: { redirectTo?: string }) {
+function SignUp({ redirectTo = ROUTES.POSTS }: { redirectTo?: string }) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
@@ -38,7 +41,7 @@ function SignUp({ redirectTo = '/posts' }: { redirectTo?: string }) {
   const handleOnSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (password !== confirmPassword) {
-      toast.error('Passwords Do Not Match!')
+      toast.error(AUTH_MESSAGES.PASSWORDS_MISMATCH)
       return
     }
     dispatch(signUp(formData, navigate, redirectTo))
@@ -110,8 +113,8 @@ function SignUp({ redirectTo = '/posts' }: { redirectTo?: string }) {
             required
             value={password}
             onChange={handleOnChange}
-            placeholder='Create a password (min. 6 characters)'
-            minLength={6}
+            placeholder={`Create a password (min. ${MIN_PASSWORD_LENGTH} characters)`}
+            minLength={MIN_PASSWORD_LENGTH}
             autoComplete='new-password'
             className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-10 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />
@@ -147,7 +150,7 @@ function SignUp({ redirectTo = '/posts' }: { redirectTo?: string }) {
             value={confirmPassword}
             onChange={handleOnChange}
             placeholder='Confirm your password'
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
             autoComplete='new-password'
             className='w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200'
           />

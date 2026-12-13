@@ -23,6 +23,9 @@ import {
 import Field from '../../components/Form/Field'
 import Select from '../../components/ui/Select'
 import UserAvatar from '../../components/UserAvatar'
+import { NO_ROLE_SENTINEL, USER_ROLE, USER_STATUS } from '../../constants/domain'
+import { MAX_NAME_LENGTH, MIN_ADMIN_PASSWORD_LENGTH } from '../../constants/limits'
+import { ROUTES } from '../../constants/routes'
 import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminAccount, AdminMe } from '../../types'
 import { getApiError } from '../../utils/apiError'
@@ -30,22 +33,22 @@ import { getApiError } from '../../utils/apiError'
 type Kind = 'create' | 'suspend' | 'unsuspend' | 'password' | 'delete'
 type Pending = { kind: Kind; admin?: AdminAccount } | null
 
-const NO_ROLE = '__none__'
+const USERNAME_PATTERN = /^\S{3,120}$/
+
 const TIER_OPTIONS = [
-  { value: 'admin' as const, label: 'Admin (role-based)' },
-  { value: 'superadmin' as const, label: 'Super admin (full control)' },
+  { value: USER_ROLE.ADMIN, label: 'Admin (role-based)' },
+  { value: USER_ROLE.SUPERADMIN, label: 'Super admin (full control)' },
 ]
 
 function AdminAdmins() {
   const me = useOutletContext<AdminMe>()
   const [pending, setPending] = useState<Pending>(null)
   const [accessFor, setAccessFor] = useState<AdminAccount | null>(null)
-  // create / password form state
   const [username, setUsername] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
-  const [tier, setTier] = useState<'admin' | 'superadmin'>('admin')
-  const [roleId, setRoleId] = useState(NO_ROLE)
+  const [tier, setTier] = useState<'admin' | 'superadmin'>(USER_ROLE.ADMIN)
+  const [roleId, setRoleId] = useState(NO_ROLE_SENTINEL)
   const [extras, setExtras] = useState<string[]>([])
 
   useDocumentMeta({ title: 'Admins · Super admin' })
@@ -59,8 +62,8 @@ function AdminAdmins() {
     setUsername('')
     setName('')
     setPassword('')
-    setTier('admin')
-    setRoleId(roles[0]?._id ?? NO_ROLE)
+    setTier(USER_ROLE.ADMIN)
+    setRoleId(roles[0]?._id ?? NO_ROLE_SENTINEL)
     setExtras([])
     setPending({ kind, admin })
   }
@@ -88,15 +91,15 @@ function AdminAdmins() {
               name: name.trim(),
               password,
               role: tier,
-              roleId: tier === 'admin' && roleId !== NO_ROLE ? roleId : null,
-              permissions: tier === 'admin' ? extras : [],
+              roleId: tier === USER_ROLE.ADMIN && roleId !== NO_ROLE_SENTINEL ? roleId : null,
+              permissions: tier === USER_ROLE.ADMIN ? extras : [],
             }),
           `${name.trim()} can now sign in with the Admin Login button`
         )
       case 'suspend':
-        return run(() => api.adminSetAdminStatus(a!._id, 'suspended', reason), `${a!.name} was suspended`)
+        return run(() => api.adminSetAdminStatus(a!._id, USER_STATUS.SUSPENDED, reason), `${a!.name} was suspended`)
       case 'unsuspend':
-        return run(() => api.adminSetAdminStatus(a!._id, 'active'), `${a!.name} can sign in again`)
+        return run(() => api.adminSetAdminStatus(a!._id, USER_STATUS.ACTIVE), `${a!.name} can sign in again`)
       case 'password':
         return run(() => api.adminSetPassword(a!._id, password), `Password updated for ${a!.name}`)
       case 'delete':
@@ -106,7 +109,10 @@ function AdminAdmins() {
 
   const kind = pending?.kind
   const target = pending?.admin
-  const createValid = /^\S{3,120}$/.test(username.trim()) && name.trim().length > 0 && password.length >= 8
+  const createValid =
+    USERNAME_PATTERN.test(username.trim()) &&
+    name.trim().length > 0 &&
+    password.length >= MIN_ADMIN_PASSWORD_LENGTH
 
   const dialogProps = (() => {
     switch (kind) {
@@ -117,7 +123,7 @@ function AdminAdmins() {
       case 'unsuspend':
         return { title: `Unsuspend ${target?.name}?`, confirmLabel: 'Unsuspend' }
       case 'password':
-        return { title: `Set a new password for ${target?.name}`, description: 'Share it with them privately. They are signed out everywhere and can change it in Settings.', confirmLabel: 'Set password', canConfirm: password.length >= 8 }
+        return { title: `Set a new password for ${target?.name}`, description: 'Share it with them privately. They are signed out everywhere and can change it in Settings.', confirmLabel: 'Set password', canConfirm: password.length >= MIN_ADMIN_PASSWORD_LENGTH }
       case 'delete':
         return { title: `Delete ${target?.name}'s staff account?`, description: 'The account and anything it wrote are removed. This cannot be undone.', confirmLabel: 'Delete account', danger: true }
       default:
@@ -130,7 +136,7 @@ function AdminAdmins() {
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <p className='text-sm text-slate-500 dark:text-zinc-400'>
           Staff sign in with the <strong>Admin Login</strong> button. Define what roles can do on the{' '}
-          <Link to='/admin/roles' className='font-semibold text-indigo-600 dark:text-indigo-400 hover:underline'>Roles</Link> page.
+          <Link to={ROUTES.ADMIN_ROLES} className='font-semibold text-indigo-600 dark:text-indigo-400 hover:underline'>Roles</Link> page.
         </p>
         <button
           type='button'
@@ -179,12 +185,12 @@ function AdminAdmins() {
                       <div className='flex flex-wrap gap-1'>
                         <RoleBadge role={a.role} />
                         {a.roleName && <CustomRoleBadge name={a.roleName} color={a.roleColor} />}
-                        {a.role === 'admin' && !a.roleName && <Badge tone='amber'>No role</Badge>}
-                        {a.status === 'suspended' && <Badge tone='red'>Suspended</Badge>}
+                        {a.role === USER_ROLE.ADMIN && !a.roleName && <Badge tone='amber'>No role</Badge>}
+                        {a.status === USER_STATUS.SUSPENDED && <Badge tone='red'>Suspended</Badge>}
                       </div>
                     </td>
                     <td className={`${tdClass} text-xs text-slate-500 dark:text-zinc-400 whitespace-nowrap`}>
-                      {a.role === 'superadmin'
+                      {a.role === USER_ROLE.SUPERADMIN
                         ? 'Everything'
                         : `${a.permissions.length} permission${a.permissions.length === 1 ? '' : 's'}${extraCount ? ` (+${extraCount} extra)` : ''}`}
                     </td>
@@ -200,7 +206,7 @@ function AdminAdmins() {
                           <button type='button' onClick={() => open('password', a)} className={`${actionBtn} text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200`}>
                             <FiLock className='w-3.5 h-3.5' /> Password
                           </button>
-                          {a.status === 'suspended' ? (
+                          {a.status === USER_STATUS.SUSPENDED ? (
                             <button type='button' onClick={() => open('unsuspend', a)} className={`${actionBtn} text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100`}>
                               <FiUnlock className='w-3.5 h-3.5' /> Unsuspend
                             </button>
@@ -239,23 +245,23 @@ function AdminAdmins() {
           <div className='space-y-3'>
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
               <Field label='Username (used to sign in)' value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize='none' spellCheck={false} placeholder='e.g. editor@neo' icon={<FiUser className='w-4 h-4' />} hint='3 or more characters, no spaces.' />
-              <Field label='Display name' value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder='e.g. Priya (Moderator)' />
+              <Field label='Display name' value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder='e.g. Priya (Moderator)' />
             </div>
-            <Field label='Password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} autoComplete='new-password' icon={<FiLock className='w-4 h-4' />} hint='At least 8 characters. Share it privately.' />
+            <Field label='Password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} autoComplete='new-password' icon={<FiLock className='w-4 h-4' />} hint={`At least ${MIN_ADMIN_PASSWORD_LENGTH} characters. Share it privately.`} />
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
               <Select label='Access level' showLabel value={tier} options={TIER_OPTIONS} onChange={setTier} className='w-full' />
-              {tier === 'admin' && (
+              {tier === USER_ROLE.ADMIN && (
                 <Select
                   label='Role'
                   showLabel
                   value={roleId}
-                  options={[{ value: NO_ROLE, label: 'No role' }, ...roles.map((r) => ({ value: r._id, label: r.name }))]}
+                  options={[{ value: NO_ROLE_SENTINEL, label: 'No role' }, ...roles.map((r) => ({ value: r._id, label: r.name }))]}
                   onChange={setRoleId}
                   className='w-full'
                 />
               )}
             </div>
-            {tier === 'admin' && (
+            {tier === USER_ROLE.ADMIN && (
               <details className='group'>
                 <summary className='cursor-pointer text-sm font-semibold text-indigo-600 dark:text-indigo-400'>
                   Extra permissions beyond the role{extras.length ? ` (${extras.length})` : ''}
@@ -268,7 +274,7 @@ function AdminAdmins() {
           </div>
         )}
         {kind === 'password' && (
-          <Field label='New password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} autoComplete='new-password' icon={<FiLock className='w-4 h-4' />} hint='At least 8 characters.' />
+          <Field label='New password' type='password' value={password} onChange={(e) => setPassword(e.target.value)} autoComplete='new-password' icon={<FiLock className='w-4 h-4' />} hint={`At least ${MIN_ADMIN_PASSWORD_LENGTH} characters.`} />
         )}
       </ActionDialog>
 

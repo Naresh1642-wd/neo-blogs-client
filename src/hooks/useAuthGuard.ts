@@ -2,15 +2,12 @@ import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 
+import { AUTH_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
 import { checkUserToken } from '../services/checkUserToken'
 import { logUserOut } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 
-/**
- * Returns the signed-in user and a `guard(reason)` function. Call it before an
- * action that needs an account: it returns true when the action may proceed,
- * otherwise it explains why (sign in / session expired) and returns false.
- */
 export function useAuthGuard() {
   const { user } = useAppSelector((state) => state.auth)
   const dispatch = useAppDispatch()
@@ -21,13 +18,13 @@ export function useAuthGuard() {
     (reason = 'continue'): boolean => {
       if (!user) {
         toast.info(`Sign in to ${reason}`)
-        navigate('/auth', { state: { from: location.pathname + location.search } })
+        navigate(ROUTES.AUTH, { state: { from: location.pathname + location.search } })
         return false
       }
       if (!checkUserToken()) {
-        toast.info('Session Expired!')
+        toast.info(AUTH_MESSAGES.SESSION_EXPIRED)
         dispatch(logUserOut())
-        navigate('/auth', { state: { from: location.pathname + location.search } })
+        navigate(ROUTES.AUTH, { state: { from: location.pathname + location.search } })
         return false
       }
       return true

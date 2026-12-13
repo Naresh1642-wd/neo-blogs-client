@@ -8,7 +8,6 @@ import { useAppDispatch } from '../../store/hooks'
 interface FollowButtonProps {
   authorId: string
   authorName?: string
-  /** Called with the author's new follower count after a successful toggle. */
   onChange?: (isFollowing: boolean, followersCount: number) => void
   size?: 'sm' | 'md'
 }
@@ -18,7 +17,6 @@ function FollowButton({ authorId, authorName, onChange, size = 'md' }: FollowBut
   const { user, guard } = useAuthGuard()
   const [busy, setBusy] = useState(false)
 
-  // You cannot follow yourself.
   if (user?.result._id === authorId) return null
 
   const following = Boolean(user?.result.following?.includes(authorId))

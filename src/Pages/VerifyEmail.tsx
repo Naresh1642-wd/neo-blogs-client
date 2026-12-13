@@ -4,6 +4,8 @@ import { FiCheckCircle, FiLoader, FiMail, FiXCircle } from 'react-icons/fi'
 
 import * as api from '../api'
 import AuthCard from '../components/Auth/AuthCard'
+import { APP_NAME } from '../constants/app'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { updateUser } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -17,7 +19,6 @@ function VerifyEmail() {
   const { user } = useAppSelector((state) => state.auth)
   const [state, setState] = useState<State>('working')
   const [message, setMessage] = useState('')
-  // The link is single-use, and React StrictMode runs effects twice in development.
   const started = useRef(false)
 
   useDocumentMeta({ title: 'Verify email' })
@@ -28,7 +29,6 @@ function VerifyEmail() {
     api
       .verifyEmail(token)
       .then(({ data }) => {
-        // Only touch the stored profile if the verified account is the signed-in one.
         if (user && user.result._id === data.result._id) {
           dispatch(updateUser({ emailVerified: true }))
         }
@@ -61,7 +61,7 @@ function VerifyEmail() {
       }
       subtitle={
         state === 'done'
-          ? 'Thanks! You can now publish stories on Neo Blogs.'
+          ? `Thanks! You can now publish stories on ${APP_NAME}.`
           : state === 'failed'
           ? message
           : undefined
@@ -70,7 +70,7 @@ function VerifyEmail() {
       <div role='status' aria-live='polite'>
         {state === 'done' && (
           <Link
-            to={user ? '/posts' : '/auth'}
+            to={user ? ROUTES.POSTS : ROUTES.AUTH}
             className='btn-anim btn-sheen w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 flex items-center justify-center'
           >
             {user ? 'Continue to stories' : 'Sign in'}
@@ -87,7 +87,7 @@ function VerifyEmail() {
               </span>
             </p>
             <Link
-              to={user ? '/settings' : '/auth'}
+              to={user ? ROUTES.SETTINGS : ROUTES.AUTH}
               className='btn-anim w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 flex items-center justify-center'
             >
               {user ? 'Open settings' : 'Sign in'}

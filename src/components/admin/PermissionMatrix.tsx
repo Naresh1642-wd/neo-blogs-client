@@ -3,13 +3,11 @@ import { PERMISSION_GROUPS } from './adminUi'
 interface PermissionMatrixProps {
   value: string[]
   onChange: (next: string[]) => void
-  /** Permissions already granted elsewhere (e.g. by the role); shown as locked. */
   inherited?: string[]
   inheritedLabel?: string
   compact?: boolean
 }
 
-/** Grouped checkboxes with a short explanation of what each permission allows. */
 function PermissionMatrix({ value, onChange, inherited = [], inheritedLabel = 'From role', compact }: PermissionMatrixProps) {
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((p) => p !== id) : [...value, id])
   const setGroup = (ids: string[], on: boolean) =>

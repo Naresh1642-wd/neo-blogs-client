@@ -6,12 +6,14 @@ import { FiArrowLeft, FiEye, FiEyeOff, FiLoader, FiLock, FiShield, FiUser } from
 import * as api from '../api'
 import AuthCard from '../components/Auth/AuthCard'
 import Field from '../components/Form/Field'
+import { APP_NAME } from '../constants/app'
+import { USER_ROLE } from '../constants/domain'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { setUser } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { getApiError } from '../utils/apiError'
 
-/** Sign-in for both admins and the super admin. Normal readers sign in on /auth. */
 function AdminLogin() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
@@ -23,9 +25,8 @@ function AdminLogin() {
 
   useDocumentMeta({ title: 'Admin login' })
 
-  // Already signed in as an admin: go straight to the panel.
-  if (user && (user.result.role === 'admin' || user.result.role === 'superadmin')) {
-    return <Navigate to='/admin' replace />
+  if (user && (user.result.role === USER_ROLE.ADMIN || user.result.role === USER_ROLE.SUPERADMIN)) {
+    return <Navigate to={ROUTES.ADMIN} replace />
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -36,7 +37,7 @@ function AdminLogin() {
       const { data } = await api.adminLogin(username.trim(), password)
       dispatch(setUser(data))
       toast.success(`Welcome, ${data.result.name}`)
-      navigate('/admin', { replace: true })
+      navigate(ROUTES.ADMIN, { replace: true })
     } catch (error) {
       toast.error(getApiError(error, 'Could not sign in'))
     } finally {
@@ -48,7 +49,7 @@ function AdminLogin() {
     <AuthCard
       icon={<FiShield className='w-6 h-6' />}
       title='Admin sign in'
-      subtitle='For Neo Blogs administrators only.'
+      subtitle={`For ${APP_NAME} administrators only.`}
     >
       <form onSubmit={handleSubmit} className='flex flex-col gap-4' autoComplete='on'>
         <Field
@@ -95,11 +96,11 @@ function AdminLogin() {
       </form>
 
       <Link
-        to='/'
+        to={ROUTES.LANDING}
         className='flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors'
       >
         <FiArrowLeft className='w-4 h-4' />
-        <span>Back to Neo Blogs</span>
+        <span>Back to {APP_NAME}</span>
       </Link>
     </AuthCard>
   )

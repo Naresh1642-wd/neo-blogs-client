@@ -8,7 +8,6 @@ import { useAppDispatch } from '../../store/hooks'
 
 interface BookmarkButtonProps {
   postId: string
-  /** 'overlay' = round icon over a cover image, 'pill' = labelled button */
   variant?: 'overlay' | 'pill'
   onToggled?: (saved: boolean) => void
 }

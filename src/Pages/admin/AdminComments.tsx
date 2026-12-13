@@ -23,7 +23,6 @@ import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminCommentRow } from '../../types'
 import { getApiError } from '../../utils/apiError'
 
-/** Legacy comments stored the author as a "Name: text" prefix. */
 function parts(row: AdminCommentRow) {
   if (row.name) return { name: row.name, body: row.comment }
   const i = row.comment.indexOf(':')

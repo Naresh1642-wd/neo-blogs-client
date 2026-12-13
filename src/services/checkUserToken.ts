@@ -1,8 +1,9 @@
 import { isExpired } from 'react-jwt'
+import { STORAGE_KEYS } from '../constants/storage'
 import type { AuthUser } from '../types'
 
 export function checkUserToken(): boolean {
-  const rawUser = localStorage.getItem('user')
+  const rawUser = localStorage.getItem(STORAGE_KEYS.USER)
   let token: string | null = null
 
   if (rawUser) {

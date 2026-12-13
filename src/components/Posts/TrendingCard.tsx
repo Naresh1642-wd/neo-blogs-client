@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom'
 import { FiTrendingUp, FiEye, FiHeart } from 'react-icons/fi'
 
 import * as api from '../../api'
+import { TRENDING_LIMIT } from '../../constants/limits'
 import type { PostItem } from '../../types'
 import { formatCount } from '../../utils/format'
 import Skeleton from '../Skeletons/Skeleton'
+
+const TRENDING_SKELETON_INDICES = [0, 1, 2, 3] as const
 
 function TrendingCard() {
   const [posts, setPosts] = useState<PostItem[] | null>(null)
@@ -13,7 +16,7 @@ function TrendingCard() {
   useEffect(() => {
     let active = true
     api
-      .getTrending(5)
+      .getTrending(TRENDING_LIMIT)
       .then(({ data }) => active && setPosts(data.results))
       .catch(() => active && setPosts([]))
     return () => {
@@ -38,7 +41,7 @@ function TrendingCard() {
 
       <ol className='space-y-1'>
         {posts === null
-          ? [0, 1, 2, 3].map((i) => (
+          ? TRENDING_SKELETON_INDICES.map((i) => (
               <li key={i} className='flex items-start gap-3 p-2'>
                 <Skeleton className='h-6 w-6 rounded-lg shrink-0' />
                 <div className='flex-1 space-y-2'>

@@ -4,14 +4,12 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   label: string
   icon?: ReactNode
   hint?: string
-  /** Rendered inside the input on the right (e.g. show/hide password). */
   trailing?: ReactNode
 }
 
 export const inputClass =
   'w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 py-2.5 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white dark:focus:bg-zinc-900 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed'
 
-/** Labelled text input with optional leading icon, trailing control and hint. */
 function Field({ label, icon, hint, trailing, className, ...inputProps }: FieldProps) {
   const id = useId()
   const hintId = `${id}-hint`

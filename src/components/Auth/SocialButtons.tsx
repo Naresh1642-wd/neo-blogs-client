@@ -3,14 +3,23 @@ import { useNavigate } from 'react-router-dom'
 import { FaGithub } from 'react-icons/fa'
 import { toast } from 'react-toastify'
 
+import { GITHUB_OAUTH_AUTHORIZE_URL, GOOGLE_GSI_SCRIPT_URL } from '../../constants/app'
+import {
+  GOOGLE_BUTTON_MAX_WIDTH,
+  GOOGLE_BUTTON_MIN_WIDTH,
+  OAUTH_STATE_BYTES,
+} from '../../constants/limits'
+import { AUTH_MESSAGES } from '../../constants/messages'
+import { ROUTES } from '../../constants/routes'
+import { STORAGE_KEYS } from '../../constants/storage'
 import { socialSignIn } from '../../services/auth'
 import { useAppDispatch } from '../../store/hooks'
 
 const GOOGLE_CLIENT_ID = (process.env.REACT_APP_GOOGLE_CLIENT_ID || '').trim()
 const GITHUB_CLIENT_ID = (process.env.REACT_APP_GITHUB_CLIENT_ID || '').trim()
 
-export const GITHUB_STATE_KEY = 'neo_blogs_github_state'
-export const SOCIAL_REDIRECT_KEY = 'neo_blogs_social_redirect'
+export const GITHUB_STATE_KEY = STORAGE_KEYS.GITHUB_STATE
+export const SOCIAL_REDIRECT_KEY = STORAGE_KEYS.SOCIAL_REDIRECT
 
 interface GoogleCredentialResponse {
   credential?: string
@@ -37,7 +46,7 @@ function loadGoogleScript(): Promise<void> {
   if (!googleScript) {
     googleScript = new Promise((resolve, reject) => {
       const script = document.createElement('script')
-      script.src = 'https://accounts.google.com/gsi/client'
+      script.src = GOOGLE_GSI_SCRIPT_URL
       script.async = true
       script.defer = true
       script.onload = () => resolve()
@@ -52,15 +61,14 @@ function loadGoogleScript(): Promise<void> {
 }
 
 function randomState(): string {
-  const bytes = new Uint8Array(16)
+  const bytes = new Uint8Array(OAUTH_STATE_BYTES)
   crypto.getRandomValues(bytes)
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** True when at least one social provider has a client id configured. */
 export const socialLoginEnabled = Boolean(GOOGLE_CLIENT_ID || GITHUB_CLIENT_ID)
 
-function SocialButtons({ redirectTo = '/posts' }: { redirectTo?: string }) {
+function SocialButtons({ redirectTo = ROUTES.POSTS }: { redirectTo?: string }) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const googleRef = useRef<HTMLDivElement | null>(null)
@@ -91,11 +99,11 @@ function SocialButtons({ redirectTo = '/posts' }: { redirectTo?: string }) {
           size: 'large',
           text: 'continue_with',
           shape: 'pill',
-          width: Math.min(el.clientWidth || 320, 400),
+          width: Math.min(el.clientWidth || GOOGLE_BUTTON_MIN_WIDTH, GOOGLE_BUTTON_MAX_WIDTH),
         })
       })
       .catch(() => {
-        if (!cancelled) toast.error('Could not load Google sign-in')
+        if (!cancelled) toast.error(AUTH_MESSAGES.GOOGLE_LOAD_FAILED)
       })
 
     return () => {
@@ -109,16 +117,16 @@ function SocialButtons({ redirectTo = '/posts' }: { redirectTo?: string }) {
       sessionStorage.setItem(GITHUB_STATE_KEY, state)
       sessionStorage.setItem(SOCIAL_REDIRECT_KEY, redirectTo)
     } catch {
-      toast.error('Please enable site storage to sign in with GitHub')
+      toast.error(AUTH_MESSAGES.GITHUB_STORAGE_REQUIRED)
       return
     }
     const params = new URLSearchParams({
       client_id: GITHUB_CLIENT_ID,
-      redirect_uri: `${window.location.origin}/auth/github/callback`,
+      redirect_uri: `${window.location.origin}${ROUTES.GITHUB_CALLBACK}`,
       scope: 'read:user user:email',
       state,
     })
-    window.location.assign(`https://github.com/login/oauth/authorize?${params}`)
+    window.location.assign(`${GITHUB_OAUTH_AUTHORIZE_URL}?${params}`)
   }
 
   if (!socialLoginEnabled) return null

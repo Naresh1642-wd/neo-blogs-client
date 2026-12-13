@@ -4,29 +4,13 @@ import { FaWhatsapp } from 'react-icons/fa'
 import { toast } from 'react-toastify'
 
 import { API_BASE_URL } from '../../api'
+import { COPY_FEEDBACK_DURATION_MS } from '../../constants/limits'
+import { COMMON_UI_MESSAGES } from '../../constants/messages'
+import { copyToClipboard } from '../../utils/text'
 
 interface ShareMenuProps {
   postId: string
   title: string
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // Fallback for browsers / contexts without the async clipboard API
-    const el = document.createElement('textarea')
-    el.value = text
-    el.setAttribute('readonly', '')
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(el)
-    return ok
-  }
 }
 
 function ShareMenu({ postId, title }: ShareMenuProps) {
@@ -35,7 +19,6 @@ function ShareMenu({ postId, title }: ShareMenuProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
 
   const pageUrl = `${window.location.origin}/post/${postId}`
-  // The API serves Open Graph tags then redirects, so link previews work on social sites.
   const previewUrl = `${API_BASE_URL}/share/${postId}`
   const text = encodeURIComponent(title)
   const link = encodeURIComponent(previewUrl)
@@ -57,18 +40,17 @@ function ShareMenu({ postId, title }: ShareMenuProps) {
   }, [open])
 
   const handleCopy = async () => {
-    const ok = await copyText(pageUrl)
+    const ok = await copyToClipboard(pageUrl)
     if (ok) {
       setCopied(true)
-      toast.success('Link copied to clipboard')
-      window.setTimeout(() => setCopied(false), 2000)
+      toast.success(COMMON_UI_MESSAGES.LINK_COPIED)
+      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_DURATION_MS)
     } else {
-      toast.error('Could not copy the link')
+      toast.error(COMMON_UI_MESSAGES.LINK_COPY_FAILED)
     }
   }
 
   const handleShareClick = async () => {
-    // Phones and some desktops have a native share sheet, which is nicer than ours.
     if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
       try {
         await navigator.share({ title, url: pageUrl })

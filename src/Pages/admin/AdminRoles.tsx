@@ -22,13 +22,20 @@ import {
 import Field, { inputClass } from '../../components/Form/Field'
 import Select from '../../components/ui/Select'
 import UserAvatar from '../../components/UserAvatar'
+import { DEFAULT_ROLE_COLOR, LEGACY_EMPTY_QUERY, USER_ROLE } from '../../constants/domain'
+import {
+  ACCOUNT_SEARCH_MIN_LENGTH,
+  MAX_ROLE_DESCRIPTION_LENGTH,
+  MAX_ROLE_NAME_LENGTH,
+  MIN_ROLE_NAME_LENGTH,
+} from '../../constants/limits'
 import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminAccount, RoleDef } from '../../types'
 import { getApiError } from '../../utils/apiError'
 
 type View = 'cards' | 'matrix'
 type Draft = { name: string; description: string; color: string; permissions: string[] }
-const EMPTY_DRAFT: Draft = { name: '', description: '', color: 'indigo', permissions: [] }
+const EMPTY_DRAFT: Draft = { name: '', description: '', color: DEFAULT_ROLE_COLOR, permissions: [] }
 
 function AdminRoles() {
   useDocumentMeta({ title: 'Roles · Super admin' })
@@ -36,16 +43,13 @@ function AdminRoles() {
   const roles = data?.results ?? []
 
   const [view, setView] = useState<View>('cards')
-  // editor
   const [editing, setEditing] = useState<RoleDef | 'new' | null>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
-  // members
   const [membersOf, setMembersOf] = useState<RoleDef | null>(null)
   const [members, setMembers] = useState<AdminAccount[] | null>(null)
   const [search, setSearch] = useState('')
   const [found, setFound] = useState<AdminAccount[]>([])
   const q = useDebounced(search.trim())
-  // access editor + delete
   const [accessFor, setAccessFor] = useState<{ account: AdminAccount; presetRoleId?: string } | null>(null)
   const [deleting, setDeleting] = useState<RoleDef | null>(null)
   const [reassignTo, setReassignTo] = useState('')
@@ -76,7 +80,7 @@ function AdminRoles() {
   }
 
   useEffect(() => {
-    if (!membersOf || q.length < 2) {
+    if (!membersOf || q.length < ACCOUNT_SEARCH_MIN_LENGTH) {
       setFound([])
       return
     }
@@ -98,7 +102,7 @@ function AdminRoles() {
 
   const removeFromRole = async (account: AdminAccount) => {
     try {
-      await api.adminSetAccess(account._id, { role: 'admin', roleId: null, permissions: account.extraPermissions ?? [] })
+      await api.adminSetAccess(account._id, { role: USER_ROLE.ADMIN, roleId: null, permissions: account.extraPermissions ?? [] })
       toast.success(`${account.name} was removed from ${membersOf?.name}`)
       if (membersOf) loadMembers(membersOf)
       reload()
@@ -121,13 +125,12 @@ function AdminRoles() {
 
   const reassignOptions = [
     { value: '', label: 'Choose where members go…' },
-    { value: 'none', label: 'No role (keep only extra permissions)' },
+    { value: LEGACY_EMPTY_QUERY, label: 'No role (keep only extra permissions)' },
     ...roles.filter((r) => r._id !== deleting?._id).map((r) => ({ value: r._id, label: r.name })),
   ]
 
   return (
     <div className='space-y-5'>
-      {/* Summary + actions */}
       <div className='flex flex-wrap items-center gap-3'>
         <div className='flex flex-wrap gap-2 text-sm text-slate-600 dark:text-zinc-300'>
           <span className='px-3 py-1 rounded-full neo-surface'>{roles.length} role{roles.length === 1 ? '' : 's'}</span>
@@ -183,7 +186,7 @@ function AdminRoles() {
       ) : view === 'cards' ? (
         <div className='stagger grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4'>
           {roles.map((role, i) => {
-            const c = ROLE_COLOR_CLASSES[role.color] ?? ROLE_COLOR_CLASSES.indigo
+            const c = ROLE_COLOR_CLASSES[role.color] ?? ROLE_COLOR_CLASSES[DEFAULT_ROLE_COLOR]
             return (
               <article key={role._id} style={{ ['--i' as string]: i }} className='neo-surface rounded-2xl p-5 shadow-card flex flex-col gap-3'>
                 <div className='flex items-start gap-3'>
@@ -226,7 +229,7 @@ function AdminRoles() {
                   </th>
                 ))}
                 <th className={`${thClass} text-center`}>
-                  <RoleBadge role='superadmin' />
+                  <RoleBadge role={USER_ROLE.SUPERADMIN} />
                 </th>
               </tr>
             </thead>
@@ -263,7 +266,6 @@ function AdminRoles() {
         </div>
       )}
 
-      {/* Create / edit role */}
       <ActionDialog
         open={editing !== null}
         size='lg'
@@ -274,7 +276,7 @@ function AdminRoles() {
             : undefined
         }
         confirmLabel={editing === 'new' ? 'Create role' : 'Save role'}
-        canConfirm={draft.name.trim().length >= 2}
+        canConfirm={draft.name.trim().length >= MIN_ROLE_NAME_LENGTH}
         onConfirm={saveRole}
         onClose={() => setEditing(null)}
       >
@@ -297,7 +299,7 @@ function AdminRoles() {
             </div>
           )}
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-            <Field label='Role name' value={draft.name} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder='e.g. Moderator' />
+            <Field label='Role name' value={draft.name} maxLength={MAX_ROLE_NAME_LENGTH} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder='e.g. Moderator' />
             <div className='space-y-1.5'>
               <span className='block text-xs font-semibold text-slate-600 dark:text-zinc-300'>Colour</span>
               <div className='flex flex-wrap gap-2 pt-1' role='radiogroup' aria-label='Role colour'>
@@ -324,7 +326,7 @@ function AdminRoles() {
             <input
               id='role-description'
               value={draft.description}
-              maxLength={200}
+              maxLength={MAX_ROLE_DESCRIPTION_LENGTH}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               placeholder='What this role is for'
               className={`${inputClass} px-3.5`}
@@ -334,9 +336,7 @@ function AdminRoles() {
         </div>
       </ActionDialog>
 
-      {/* Members of a role */}
       <ActionDialog
-        // Hidden (not closed) while the access editor is open, so the two dialogs never compete for focus.
         open={membersOf !== null && accessFor === null}
         size='lg'
         title={membersOf ? `${membersOf.name} members` : ''}
@@ -368,7 +368,7 @@ function AdminRoles() {
                   </span>
                   {a.roleId === membersOf?._id ? (
                     <span className='text-xs text-slate-400'>Already a member</span>
-                  ) : a.role === 'superadmin' ? (
+                  ) : a.role === USER_ROLE.SUPERADMIN ? (
                     <span className='text-xs text-slate-400'>Super admin</span>
                   ) : (
                     <button
@@ -413,7 +413,6 @@ function AdminRoles() {
         </div>
       </ActionDialog>
 
-      {/* Delete role */}
       <ActionDialog
         open={deleting !== null}
         title={deleting ? `Delete the ${deleting.name} role?` : ''}

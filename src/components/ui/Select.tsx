@@ -12,20 +12,12 @@ interface SelectProps<T extends string> {
   value: T
   onChange: (value: T) => void
   options: SelectOption<T>[]
-  /** Accessible name; also shown as a small caption when `showLabel` is set. */
   label: string
   showLabel?: boolean
-  /** Width of the closed button, e.g. 'w-44'. */
   className?: string
-  /** Align the open menu to the right edge instead of the left. */
   alignRight?: boolean
 }
 
-/**
- * Styled dropdown built on Headless UI's Listbox (the Tailwind UI pattern):
- * full keyboard support (arrows, type-ahead, Esc), screen-reader roles, and a
- * rounded animated panel with a check on the selected option.
- */
 function Select<T extends string>({
   value,
   onChange,

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
-import TimeAgo from 'javascript-time-ago'
-import en from 'javascript-time-ago/locale/en'
 import {
   FiArrowLeft,
   FiHeart,
@@ -15,15 +13,20 @@ import {
 import { FaHeart } from 'react-icons/fa'
 import { toast } from 'react-toastify'
 
+import { POST_STATUS } from '../constants/domain'
+import { COMMENTS_SCROLL_DELAY_MS, META_DESCRIPTION_MAX_LENGTH } from '../constants/limits'
+import { STORY_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
+import { STORAGE_KEYS } from '../constants/storage'
 import { setLoading } from '../slices/loaderSlice'
 import { setEditPost } from '../slices/postsSlice'
 import PostDetailsSkeleton from '../components/Skeletons/PostDetailsSkeleton'
 import ImageWithSkeleton from '../components/Skeletons/ImageWithSkeleton'
 import * as api from '../api'
 import { toggleLike } from '../services/posts'
-import { stripHtml } from '../utils/uploadImage'
+import { stripHtml } from '../utils/text'
 import { buildToc } from '../utils/toc'
-import { estimateReadTime, formatCount, formatDateTime } from '../utils/format'
+import { estimateReadTime, formatCount, formatDateTime, formatRelativeTime } from '../utils/format'
 import { getApiError } from '../utils/apiError'
 import { useAuthGuard } from '../hooks/useAuthGuard'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
@@ -34,12 +37,10 @@ import ShareMenu from '../components/Post/ShareMenu'
 import BookmarkButton from '../components/Post/BookmarkButton'
 import FollowButton from '../components/Post/FollowButton'
 import RelatedPosts from '../components/Post/RelatedPosts'
+import AiTools from '../components/Post/AiTools'
 import UserAvatar from '../components/UserAvatar'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import type { PostItem } from '../types'
-
-TimeAgo.addLocale(en)
-const timeAgo = new TimeAgo('en-US')
 
 function PostDetails() {
   const { id: postId = '' } = useParams<{ id: string }>()
@@ -75,17 +76,16 @@ function PostDetails() {
     }
   }, [postId, dispatch])
 
-  // Count one view per browser session. The server ignores the author's own reads.
   const viewedId = postData?._id
   const viewedStatus = postData?.status
   useEffect(() => {
-    if (!viewedId || viewedStatus === 'draft' || viewedStatus === 'scheduled') return
-    const key = `neo_blogs_viewed_${viewedId}`
+    if (!viewedId || viewedStatus === POST_STATUS.DRAFT || viewedStatus === POST_STATUS.SCHEDULED) return
+    const key = `${STORAGE_KEYS.VIEWED_PREFIX}${viewedId}`
     try {
       if (sessionStorage.getItem(key)) return
       sessionStorage.setItem(key, '1')
     } catch {
-      // sessionStorage unavailable: fall through and count the view
+      return
     }
     api
       .recordView(viewedId)
@@ -95,12 +95,11 @@ function PostDetails() {
       .catch(() => undefined)
   }, [viewedId, viewedStatus])
 
-  // Deep link to #comments (from the feed's comment counter) once the page has rendered.
   useEffect(() => {
     if (!postData || location.hash !== '#comments') return
     const timer = window.setTimeout(() => {
       document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 450)
+    }, COMMENTS_SCROLL_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [postData, location.hash])
 
@@ -111,7 +110,10 @@ function PostDetails() {
     [isRichHtml, message]
   )
 
-  const description = useMemo(() => stripHtml(message).slice(0, 160), [message])
+  const description = useMemo(
+    () => stripHtml(message).slice(0, META_DESCRIPTION_MAX_LENGTH),
+    [message]
+  )
   useDocumentMeta({
     title: postData?.title,
     description: description || undefined,
@@ -125,7 +127,7 @@ function PostDetails() {
       const updated = await dispatch(toggleLike(postData._id))
       setPostData(updated)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not update your like'))
+      toast.error(getApiError(error, STORY_MESSAGES.LIKE_FAILED))
     }
   }
 
@@ -150,7 +152,7 @@ function PostDetails() {
         </p>
         <button
           type='button'
-          onClick={() => navigate('/posts')}
+          onClick={() => navigate(ROUTES.POSTS)}
           className='btn-anim inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm'
         >
           <FiArrowLeft className='w-4 h-4' />
@@ -178,17 +180,16 @@ function PostDetails() {
   const isLiked = Boolean(
     user && likes.length > 0 && likes.includes(user.result?._id)
   )
-  const isLive = status !== 'draft' && status !== 'scheduled'
+  const isLive = status !== POST_STATUS.DRAFT && status !== POST_STATUS.SCHEDULED
 
   return (
     <div className='max-w-4xl mx-auto space-y-6'>
       <ReadingProgress targetRef={articleRef} />
 
-      {/* Back Breadcrumb & Author Edit */}
       <div className='flex items-center justify-between gap-3'>
         <button
           type='button'
-          onClick={() => navigate('/posts')}
+          onClick={() => navigate(ROUTES.POSTS)}
           className='inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-zinc-300 neo-surface hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors'
         >
           <FiArrowLeft className='w-4 h-4' />
@@ -207,7 +208,6 @@ function PostDetails() {
         )}
       </div>
 
-      {/* Only the author can open drafts and future-dated stories */}
       {!isLive && (
         <div
           role='status'
@@ -215,14 +215,13 @@ function PostDetails() {
         >
           <FiLock className='w-4 h-4 shrink-0' />
           <span>
-            {status === 'scheduled'
+            {status === POST_STATUS.SCHEDULED
               ? `Scheduled for ${formatDateTime(publishAt)}. Only you can see this until then.`
               : 'This story is a draft. Only you can see it.'}
           </span>
         </div>
       )}
 
-      {/* Article Container */}
       <article ref={articleRef} className='neo-surface rounded-3xl overflow-hidden shadow-card'>
         {selectedFile && selectedFile !== '' && (
           <div className='w-full h-64 sm:h-96 overflow-hidden bg-slate-100 dark:bg-zinc-900 postDetailsImg'>
@@ -236,7 +235,6 @@ function PostDetails() {
         )}
 
         <div className='p-6 sm:p-10 space-y-6'>
-          {/* Tags */}
           {tags.length > 0 && (
             <div className='flex items-center flex-wrap gap-2'>
               {tags.map((tg, index) => (
@@ -251,12 +249,10 @@ function PostDetails() {
             </div>
           )}
 
-          {/* Headline */}
           <h1 className='text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight'>
             {title}
           </h1>
 
-          {/* Author & Metadata Bar */}
           <div className='flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200/80 dark:border-zinc-800'>
             <div className='flex items-center gap-3'>
               <Link to={`/profile/${creator}`} aria-label={`View ${name}'s profile`}>
@@ -276,9 +272,7 @@ function PostDetails() {
                   <span className='inline-flex items-center gap-1'>
                     <FiCalendar className='w-3.5 h-3.5' />
                     <span>
-                      {createdAt
-                        ? timeAgo.format(new Date(createdAt))
-                        : 'Recently'}
+                      {createdAt ? formatRelativeTime(createdAt) : 'Recently'}
                     </span>
                   </span>
                   <span aria-hidden='true'>•</span>
@@ -326,9 +320,10 @@ function PostDetails() {
             </div>
           </div>
 
+          {isLive && <AiTools postId={postData._id} />}
+
           <TableOfContents key={postData._id} items={tocItems} />
 
-          {/* Story Body (Rich HTML or Plain Text) */}
           {isRichHtml ? (
             <div
               className='neo-prose text-base sm:text-lg text-slate-700 dark:text-zinc-300'
@@ -342,7 +337,6 @@ function PostDetails() {
         </div>
       </article>
 
-      {/* Discussion / Comments */}
       <PostDetailsComment post={postData} onPostUpdate={setPostData} />
 
       {isLive && <RelatedPosts postId={postData._id} />}

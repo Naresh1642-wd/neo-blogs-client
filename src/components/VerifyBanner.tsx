@@ -3,17 +3,17 @@ import { toast } from 'react-toastify'
 import { FiAlertCircle, FiX } from 'react-icons/fi'
 
 import * as api from '../api'
+import { STORAGE_KEYS } from '../constants/storage'
 import { useAppSelector } from '../store/hooks'
 import { getApiError } from '../utils/apiError'
 
-const DISMISS_KEY = 'neo_blogs_verify_banner_dismissed'
+const DISMISSED_VALUE = '1'
 
-/** Reminder shown to signed-in users who have not confirmed their email yet. */
 function VerifyBanner() {
   const { user } = useAppSelector((state) => state.auth)
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return sessionStorage.getItem(DISMISS_KEY) === '1'
+      return sessionStorage.getItem(STORAGE_KEYS.VERIFY_BANNER_DISMISSED) === DISMISSED_VALUE
     } catch {
       return false
     }
@@ -37,9 +37,9 @@ function VerifyBanner() {
   const dismiss = () => {
     setDismissed(true)
     try {
-      sessionStorage.setItem(DISMISS_KEY, '1')
+      sessionStorage.setItem(STORAGE_KEYS.VERIFY_BANNER_DISMISSED, DISMISSED_VALUE)
     } catch {
-      // not persisted: the banner just returns on the next visit
+      return
     }
   }
 

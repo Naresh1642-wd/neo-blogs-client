@@ -17,6 +17,8 @@ import type { IconType } from 'react-icons'
 import * as api from '../../api'
 import Skeleton from '../../components/Skeletons/Skeleton'
 import { PERMISSION_LABELS } from '../../components/admin/adminUi'
+import { USER_ROLE } from '../../constants/domain'
+import { ADMIN_OVERVIEW_SKELETON_COUNT } from '../../constants/limits'
 import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminMe, AdminOverview } from '../../types'
 import { formatCount } from '../../utils/format'
@@ -42,7 +44,7 @@ function AdminDashboard() {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [error, setError] = useState(false)
 
-  useDocumentMeta({ title: me.role === 'superadmin' ? 'Super admin' : 'Admin' })
+  useDocumentMeta({ title: me.role === USER_ROLE.SUPERADMIN ? 'Super admin' : 'Admin' })
 
   useEffect(() => {
     let active = true
@@ -77,7 +79,7 @@ function AdminDashboard() {
             The overview could not be loaded. Please refresh.
           </p>
         ) : !overview ? (
-          [...Array(8)].map((_, i) => (
+          [...Array(ADMIN_OVERVIEW_SKELETON_COUNT)].map((_, i) => (
             <div key={i} className='neo-surface rounded-2xl p-4 flex items-center gap-3'>
               <Skeleton className='w-10 h-10 rounded-xl' />
               <div className='space-y-2 flex-1'>

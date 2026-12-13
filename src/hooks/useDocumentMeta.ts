@@ -1,18 +1,17 @@
 import { useEffect } from 'react'
 
+import { APP_NAME, DEFAULT_META_DESCRIPTION } from '../constants/app'
+
 interface MetaOptions {
   title?: string
   description?: string
   image?: string
-  /** Defaults to the current location. */
   url?: string
   type?: 'website' | 'article'
 }
 
-const SITE = 'Neo Blogs'
-const DEFAULT_TITLE = 'Neo Blogs'
-const DEFAULT_DESCRIPTION =
-  'Neo Blogs — A modern publishing platform for ideas, stories, and perspectives.'
+const OG_META_KEYS = ['og:title', 'og:description', 'og:type', 'og:url', 'og:image'] as const
+const TWITTER_META_KEYS = ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'] as const
 
 function setMeta(attr: 'name' | 'property', key: string, content: string | undefined) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)
@@ -42,11 +41,6 @@ function setCanonical(href: string | undefined) {
   el.setAttribute('href', href)
 }
 
-/**
- * Sets the tab title and description / Open Graph / Twitter tags for a page and
- * restores the site defaults on unmount. Search engines that run JavaScript read
- * these; link-preview bots do not (the API's /share/:id route covers those).
- */
 export function useDocumentMeta({
   title,
   description,
@@ -55,8 +49,8 @@ export function useDocumentMeta({
   type = 'website',
 }: MetaOptions) {
   useEffect(() => {
-    const fullTitle = title ? `${title} | ${SITE}` : DEFAULT_TITLE
-    const desc = description || DEFAULT_DESCRIPTION
+    const fullTitle = title ? `${title} | ${APP_NAME}` : APP_NAME
+    const desc = description || DEFAULT_META_DESCRIPTION
     const pageUrl = url ?? window.location.href
 
     document.title = fullTitle
@@ -73,14 +67,10 @@ export function useDocumentMeta({
     setCanonical(pageUrl)
 
     return () => {
-      document.title = DEFAULT_TITLE
-      setMeta('name', 'description', DEFAULT_DESCRIPTION)
-      ;['og:title', 'og:description', 'og:type', 'og:url', 'og:image'].forEach((k) =>
-        setMeta('property', k, undefined)
-      )
-      ;['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'].forEach(
-        (k) => setMeta('name', k, undefined)
-      )
+      document.title = APP_NAME
+      setMeta('name', 'description', DEFAULT_META_DESCRIPTION)
+      OG_META_KEYS.forEach((k) => setMeta('property', k, undefined))
+      TWITTER_META_KEYS.forEach((k) => setMeta('name', k, undefined))
       setCanonical(undefined)
     }
   }, [title, description, image, url, type])

@@ -7,15 +7,20 @@ import {
   FiClock,
 } from 'react-icons/fi'
 import { FaHeart } from 'react-icons/fa'
-import TimeAgo from 'javascript-time-ago'
-import en from 'javascript-time-ago/locale/en'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 
+import { APP_NAME } from '../../../constants/app'
+import {
+  CARD_VISIBLE_TAGS_LIMIT,
+  MAX_STAGGER_INDEX,
+  POST_CARD_STAGGER_MS,
+} from '../../../constants/limits'
+import { STORY_MESSAGES } from '../../../constants/messages'
 import { setEditPost } from '../../../slices/postsSlice'
 import { deletePost, toggleLike } from '../../../services/posts'
-import { stripHtml } from '../../../utils/uploadImage'
-import { estimateReadTime } from '../../../utils/format'
+import { stripHtml } from '../../../utils/text'
+import { estimateReadTime, formatRelativeTime } from '../../../utils/format'
 import { getApiError } from '../../../utils/apiError'
 import { useAuthGuard } from '../../../hooks/useAuthGuard'
 import { useAppDispatch } from '../../../store/hooks'
@@ -24,18 +29,11 @@ import ImageWithSkeleton from '../../Skeletons/ImageWithSkeleton'
 import UserAvatar from '../../UserAvatar'
 import BookmarkButton from '../../Post/BookmarkButton'
 
-TimeAgo.addLocale(en)
-const timeAgo = new TimeAgo('en-US')
-
 interface PostProps {
   post: PostItem
-  /** Position in the grid, used to stagger the entrance animation */
   index?: number
-  /** For lists kept in local state: called with the updated post after a like. */
   onChange?: (post: PostItem) => void
-  /** For lists kept in local state: called after the author deletes the post. */
   onDeleted?: (postId: string) => void
-  /** Called after the viewer saves or un-saves the post. */
   onBookmarkToggled?: (postId: string, saved: boolean) => void
 }
 
@@ -68,7 +66,7 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
       const updated = await dispatch(toggleLike(post._id))
       onChange?.(updated)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not update your like'))
+      toast.error(getApiError(error, STORY_MESSAGES.LIKE_FAILED))
     }
   }
 
@@ -83,18 +81,17 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
     try {
       await dispatch(deletePost(post._id))
       onDeleted?.(post._id)
-      toast.success('Deleted Successfully!')
+      toast.success(STORY_MESSAGES.STORY_DELETED_LEGACY)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not delete this story'))
+      toast.error(getApiError(error, STORY_MESSAGES.STORY_DELETE_FAILED))
     }
   }
 
   return (
     <article
-      style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}
+      style={{ animationDelay: `${Math.min(index, MAX_STAGGER_INDEX) * POST_CARD_STAGGER_MS}ms` }}
       className='group animate-fade-up neo-surface rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-1 transition-[transform,box-shadow] duration-300 flex flex-col'
     >
-      {/* Cover Media */}
       <div className='relative w-full h-52 overflow-hidden bg-slate-100 dark:bg-zinc-900 postImage'>
         <Link
           to={`/post/${post._id}`}
@@ -113,7 +110,7 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
             <div className='w-full h-full bg-gradient-to-br from-indigo-500/20 via-violet-500/20 to-cyan-500/25 dark:from-indigo-500/25 dark:via-violet-900/30 dark:to-cyan-900/25 flex items-center justify-center'>
               <div className='flex flex-col items-center gap-1.5 text-indigo-600/70 dark:text-indigo-300/70'>
                 <span className='text-2xl font-extrabold tracking-tight'>
-                  Neo Blogs
+                  {APP_NAME}
                 </span>
                 <span className='text-[11px] font-medium uppercase tracking-widest opacity-75'>
                   Story
@@ -124,13 +121,11 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
           <div className='absolute inset-0 bg-cardGradient opacity-50 group-hover:opacity-65 transition-opacity pointer-events-none' />
         </Link>
 
-        {/* Read time badge */}
         <span className='absolute bottom-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-900/70 text-white backdrop-blur-md'>
           <FiClock className='w-3 h-3' />
           <span>{estimateReadTime(message)}</span>
         </span>
 
-        {/* Save for later */}
         <div className='absolute top-3 left-3 z-10'>
           <BookmarkButton
             postId={post._id}
@@ -138,7 +133,6 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
           />
         </div>
 
-        {/* Author Quick Actions */}
         {isAuthor && (
           <div className='absolute top-3 right-3 flex items-center gap-1.5 z-10'>
             <button
@@ -163,45 +157,39 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
         )}
       </div>
 
-      {/* Card Body */}
       <div className='p-5 flex-1 flex flex-col justify-between gap-4'>
         <div className='space-y-2.5'>
-          {/* Tags */}
           {tags.length > 0 && (
             <div className='flex items-center gap-1.5 flex-wrap'>
-              {tags.slice(0, 3).map((tag, index) => (
+              {tags.slice(0, CARD_VISIBLE_TAGS_LIMIT).map((tag, tagIndex) => (
                 <Link
-                  key={index}
+                  key={tagIndex}
                   to={`/tag/${encodeURIComponent(tag)}`}
                   className='inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors'
                 >
                   #{tag}
                 </Link>
               ))}
-              {tags.length > 3 && (
+              {tags.length > CARD_VISIBLE_TAGS_LIMIT && (
                 <span className='text-[11px] font-semibold text-slate-400 dark:text-zinc-500'>
-                  +{tags.length - 3}
+                  +{tags.length - CARD_VISIBLE_TAGS_LIMIT}
                 </span>
               )}
             </div>
           )}
 
-          {/* Title */}
           <Link to={`/post/${post._id}`} className='block group/title'>
             <h3 className='font-bold text-lg leading-snug text-slate-900 dark:text-white group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors line-clamp-2'>
               {title}
             </h3>
           </Link>
 
-          {/* Excerpt */}
           <p className='text-sm text-slate-600 dark:text-zinc-400 leading-relaxed line-clamp-3 break-words'>
-            {excerpt || 'Read this story on Neo Blogs...'}
+            {excerpt || `Read this story on ${APP_NAME}...`}
           </p>
         </div>
 
-        {/* Footer */}
         <div className='pt-3.5 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2'>
-          {/* Author */}
           <Link
             to={`/profile/${creator}`}
             className='flex items-center gap-2.5 min-w-0 group/author'
@@ -213,12 +201,11 @@ function Post({ post, index = 0, onChange, onDeleted, onBookmarkToggled }: PostP
                 {name}
               </p>
               <p className='text-[11px] text-slate-400 dark:text-zinc-500 truncate'>
-                {createdAt ? timeAgo.format(new Date(createdAt)) : 'Recently'}
+                {createdAt ? formatRelativeTime(createdAt) : 'Recently'}
               </p>
             </div>
           </Link>
 
-          {/* Engagement & Read */}
           <div className='flex items-center gap-2 shrink-0'>
             <button
               type='button'

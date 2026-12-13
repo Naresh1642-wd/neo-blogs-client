@@ -1,3 +1,10 @@
+import { MIN_READING_MINUTES, READING_WPM } from '../constants/limits'
+import {
+  SLUG_EDGE_HYPHENS_REGEX,
+  SLUG_NON_ALNUM_REGEX,
+  WHITESPACE_REGEX,
+} from '../constants/patterns'
+
 export interface TocItem {
   id: string
   text: string
@@ -9,30 +16,30 @@ export interface TocResult {
   items: TocItem[]
 }
 
+const DEFAULT_SECTION_SLUG = 'section'
+const TOC_ROOT_ID = 'root'
+const TOC_HEADING_SELECTOR = 'h1, h2, h3'
+
 function slugify(text: string): string {
   return (
     text
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, '-')
-      .replace(/^-+|-+$/g, '') || 'section'
+      .replace(SLUG_NON_ALNUM_REGEX, '-')
+      .replace(SLUG_EDGE_HYPHENS_REGEX, '') || DEFAULT_SECTION_SLUG
   )
 }
 
-/**
- * Gives every h1-h3 in already-sanitised article HTML a unique id and returns
- * the heading list for a table of contents.
- */
 export function buildToc(html: string): TocResult {
   if (!html || typeof DOMParser === 'undefined') return { html, items: [] }
 
-  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html')
-  const root = doc.getElementById('root')
+  const doc = new DOMParser().parseFromString(`<div id="${TOC_ROOT_ID}">${html}</div>`, 'text/html')
+  const root = doc.getElementById(TOC_ROOT_ID)
   if (!root) return { html, items: [] }
 
   const used = new Map<string, number>()
   const items: TocItem[] = []
 
-  root.querySelectorAll('h1, h2, h3').forEach((el) => {
+  root.querySelectorAll(TOC_HEADING_SELECTOR).forEach((el) => {
     const text = (el.textContent || '').trim()
     if (!text) return
     const base = slugify(text)
@@ -46,7 +53,7 @@ export function buildToc(html: string): TocResult {
   return { html: root.innerHTML, items }
 }
 
-export function readingMinutes(plainText: string, wpm = 180): number {
-  const words = plainText.split(/\s+/).filter(Boolean).length
-  return Math.max(1, Math.ceil(words / wpm))
+export function readingMinutes(plainText: string, wpm = READING_WPM): number {
+  const words = plainText.split(WHITESPACE_REGEX).filter(Boolean).length
+  return Math.max(MIN_READING_MINUTES, Math.ceil(words / wpm))
 }

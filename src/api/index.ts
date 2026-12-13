@@ -1,6 +1,14 @@
 import axios from 'axios'
+
+import { DEFAULT_BACKEND_URL } from '../constants/app'
+import { AI_TIMEOUT_MS, FEED_PAGE_SIZE, TRENDING_LIMIT } from '../constants/limits'
+import { STORAGE_KEYS } from '../constants/storage'
 import type {
   AdminAccount,
+  AiMetadata,
+  AiOutline,
+  AiRewriteMode,
+  AiSummary,
   AdminCommentRow,
   AdminMe,
   AdminOverview,
@@ -25,15 +33,14 @@ import type {
   UserProfile,
 } from '../types'
 
-const url = (process.env.REACT_APP_BACKEND_URL || 'http://localhost:4000').trim()
+const url = (process.env.REACT_APP_BACKEND_URL || DEFAULT_BACKEND_URL).trim()
 
-/** Public base URL of the API, used to build share links. */
 export const API_BASE_URL = url.replace(/\/+$/, '')
 
 const API = axios.create({ baseURL: url })
 
 API.interceptors.request.use((req) => {
-  const rawUser = localStorage.getItem('user')
+  const rawUser = localStorage.getItem(STORAGE_KEYS.USER)
   if (rawUser) {
     try {
       const parsed = JSON.parse(rawUser) as Partial<AuthUser>
@@ -41,14 +48,13 @@ API.interceptors.request.use((req) => {
         req.headers.Authorization = `Bearer ${parsed.token}`
       }
     } catch {
-      // ignore malformed stored user
+      return req
     }
   }
 
   return req
 })
 
-/** Query for the public feed. Empty values are omitted from the request. */
 export interface FeedRequest {
   page?: number
   limit?: number
@@ -63,7 +69,7 @@ export interface FeedRequest {
 function feedQuery(p: FeedRequest) {
   return {
     page: p.page ?? 1,
-    limit: p.limit ?? 6,
+    limit: p.limit ?? FEED_PAGE_SIZE,
     q: p.q || undefined,
     tags: p.tags && p.tags.length > 0 ? p.tags.join(',') : undefined,
     sort: p.sort && p.sort !== 'latest' ? p.sort : undefined,
@@ -73,7 +79,6 @@ function feedQuery(p: FeedRequest) {
   }
 }
 
-// POSTS
 export const fetchFeed = (p: FeedRequest) =>
   API.get<PaginatedPostsResponse>('/posts', { params: feedQuery(p) })
 
@@ -101,7 +106,7 @@ export const recordView = (id: string) =>
 export const getRelated = (id: string) =>
   API.get<{ results: PostItem[] }>(`/posts/${id}/related`)
 
-export const getTrending = (limit = 5) =>
+export const getTrending = (limit = TRENDING_LIMIT) =>
   API.get<{ results: PostItem[] }>('/posts/trending', { params: { limit } })
 
 export const getTags = (withTag?: string) =>
@@ -113,7 +118,23 @@ export const getSuggestions = (q: string, signal?: AbortSignal) =>
 export const getMyPosts = () =>
   API.get<{ results: PostItem[]; stats: MyPostsStats }>('/posts/mine')
 
-// AUTHENTICATION
+export const getAiStatus = () => API.get<{ enabled: boolean }>('/ai/status')
+
+export const aiSuggest = (title: string, content: string) =>
+  API.post<AiMetadata>('/ai/suggest', { title, content }, { timeout: AI_TIMEOUT_MS })
+
+export const aiRewrite = (text: string, mode: AiRewriteMode) =>
+  API.post<{ text: string }>('/ai/rewrite', { text, mode }, { timeout: AI_TIMEOUT_MS })
+
+export const aiOutline = (topic: string) =>
+  API.post<AiOutline>('/ai/outline', { topic }, { timeout: AI_TIMEOUT_MS })
+
+export const aiSummarize = (postId: string) =>
+  API.post<AiSummary>(`/ai/posts/${postId}/summary`, {}, { timeout: AI_TIMEOUT_MS })
+
+export const aiAsk = (postId: string, question: string) =>
+  API.post<{ answer: string }>(`/ai/posts/${postId}/ask`, { question }, { timeout: AI_TIMEOUT_MS })
+
 export const signIn = (userData: SignInFormData) =>
   API.post<AuthUser>('/user/signIn', userData)
 
@@ -146,7 +167,6 @@ export const resetPassword = (
     confirmPassword,
   })
 
-// ADMIN
 export const adminLogin = (username: string, password: string) =>
   API.post<AuthUser>('/admin/login', { username, password })
 
@@ -158,7 +178,6 @@ type ListQuery = Record<string, string | number | undefined>
 const clean = (q: ListQuery) =>
   Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v !== undefined))
 
-// Admin: readers
 export const adminListUsers = (q: ListQuery) =>
   API.get<Paged<AdminAccount>>('/admin/users', { params: clean(q) })
 export const adminSetUserStatus = (id: string, status: 'active' | 'suspended', reason?: string) =>
@@ -168,7 +187,6 @@ export const adminSendUserReset = (id: string) =>
 export const adminDeleteUser = (id: string, reason: string) =>
   API.delete<{ message: string }>(`/admin/users/${id}`, { data: { reason } })
 
-// Admin: stories and comments
 export const adminListPosts = (q: ListQuery) =>
   API.get<Paged<AdminPostRow>>('/admin/posts', { params: clean(q) })
 export const adminUnpublishPost = (id: string, reason: string) =>
@@ -181,7 +199,6 @@ export const adminListComments = (q: ListQuery) =>
 export const adminDeleteComment = (postId: string, commentId: string, reason?: string) =>
   API.delete(`/admin/posts/${postId}/comments/${commentId}`, { data: { reason } })
 
-// Super admin: staff accounts
 export const adminListAdmins = () =>
   API.get<{ results: AdminAccount[]; grantable: string[] }>('/admin/admins')
 export const adminCreateAdmin = (data: {
@@ -193,7 +210,6 @@ export const adminCreateAdmin = (data: {
   permissions: string[]
 }) => API.post<AdminAccount>('/admin/admins', data)
 
-// Super admin: roles module
 export const adminListRoles = () => API.get<RolesResponse>('/admin/roles')
 export const adminCreateRole = (data: Pick<RoleDef, 'name' | 'description' | 'permissions' | 'color'>) =>
   API.post<RoleDef>('/admin/roles', data)
@@ -217,13 +233,11 @@ export const adminSetPassword = (id: string, password: string) =>
   API.post<{ message: string }>(`/admin/admins/${id}/password`, { password })
 export const adminDeleteAdmin = (id: string) => API.delete(`/admin/admins/${id}`)
 
-// Super admin: audit log
 export const adminListAudit = (q: ListQuery) =>
   API.get<Paged<AuditEntry> & { actions: string[] }>('/admin/audit', { params: clean(q) })
 export const adminExportAudit = (q: ListQuery) =>
   API.get<Blob>('/admin/audit/export', { params: clean(q), responseType: 'blob' })
 
-// ACCOUNT
 export const getMe = () => API.get<{ result: UserProfile }>('/user/me')
 
 export const updateMe = (data: Partial<Pick<UserProfile, 'name' | 'bio' | 'avatar'>>) =>

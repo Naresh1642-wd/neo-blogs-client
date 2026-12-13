@@ -9,12 +9,15 @@ import FollowButton from '../components/Post/FollowButton'
 import PostGrid from '../components/Posts/PostGrid'
 import UserAvatar from '../components/UserAvatar'
 import Skeleton from '../components/Skeletons/Skeleton'
+import { APP_NAME } from '../constants/app'
+import { FEED_PAGE_SIZE, PAGINATION_RANGE_DISPLAYED } from '../constants/limits'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { useRemoteFeed } from '../hooks/useRemoteFeed'
-import { FEED_PAGE_SIZE } from '../services/posts'
 import { useAppSelector } from '../store/hooks'
 import type { AuthorProfile } from '../types'
-import { formatCount } from '../utils/format'
+import { parsePageParam } from '../utils/feedParams'
+import { formatCount, scrollToTopSmooth } from '../utils/format'
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
@@ -32,7 +35,7 @@ function Profile() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { user } = useAppSelector((state) => state.auth)
-  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1)
+  const page = parsePageParam(searchParams.get('page'))
 
   const [author, setAuthor] = useState<AuthorProfile | null>(null)
   const [profileState, setProfileState] = useState<'loading' | 'ready' | 'missing'>('loading')
@@ -60,12 +63,11 @@ function Profile() {
 
   useDocumentMeta({
     title: author?.name,
-    description: author?.bio || (author ? `Stories by ${author.name} on Neo Blogs.` : undefined),
+    description: author?.bio || (author ? `Stories by ${author.name} on ${APP_NAME}.` : undefined),
     image: author?.avatar || undefined,
   })
 
   const isMe = Boolean(user && user.result._id === id)
-  // Show the freshest avatar / name / bio for your own profile (they change in Settings).
   const display = author && isMe && user ? { ...author, ...pickOwn(user.result) } : author
 
   if (profileState === 'missing') {
@@ -78,7 +80,7 @@ function Profile() {
           This profile does not exist or may have been removed.
         </p>
         <Link
-          to='/posts'
+          to={ROUTES.POSTS}
           className='btn-anim inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600'
         >
           <FiArrowLeft className='w-4 h-4' />
@@ -126,14 +128,14 @@ function Profile() {
                   {isMe ? (
                     <>
                       <Link
-                        to='/dashboard'
+                        to={ROUTES.DASHBOARD}
                         className='btn-anim inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700'
                       >
                         <FiEdit3 className='w-3.5 h-3.5' />
                         <span>Dashboard</span>
                       </Link>
                       <Link
-                        to='/settings'
+                        to={ROUTES.SETTINGS}
                         className='btn-anim inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-sm shadow-indigo-500/25'
                       >
                         <FiSettings className='w-3.5 h-3.5' />
@@ -160,7 +162,7 @@ function Profile() {
                 isMe && (
                   <p className='text-sm text-slate-400 dark:text-zinc-500'>
                     Add a short bio in{' '}
-                    <Link to='/settings' className='text-indigo-600 dark:text-indigo-400 font-semibold hover:underline'>
+                    <Link to={ROUTES.SETTINGS} className='text-indigo-600 dark:text-indigo-400 font-semibold hover:underline'>
                       settings
                     </Link>
                     .
@@ -202,7 +204,7 @@ function Profile() {
                 </h3>
                 {isMe && (
                   <Link
-                    to='/create'
+                    to={ROUTES.CREATE}
                     className='btn-anim btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600'
                   >
                     Write your first story
@@ -218,10 +220,10 @@ function Profile() {
                 activePage={page}
                 itemsCountPerPage={FEED_PAGE_SIZE}
                 totalItemsCount={total}
-                pageRangeDisplayed={3}
+                pageRangeDisplayed={PAGINATION_RANGE_DISPLAYED}
                 onChange={(n: number) => {
                   navigate(`/profile/${id}?page=${n}`)
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                  scrollToTopSmooth()
                 }}
                 prevPageText={<BsChevronLeft title='Previous Page' />}
                 nextPageText={<BsChevronRight title='Next Page' />}

@@ -4,6 +4,8 @@ import { toast } from 'react-toastify'
 import { FiLoader } from 'react-icons/fi'
 
 import * as api from '../api'
+import { AUTH_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
 import { logUserOut } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import type { AdminMe } from '../types'
@@ -11,10 +13,6 @@ import { isUnauthorized } from '../services/auth'
 
 type State = 'checking' | 'ok' | 'denied'
 
-/**
- * Guards the admin area. The role stored in the browser is only a hint (anyone can edit
- * it), so every visit is confirmed with the server, which checks the database.
- */
 function RequireAdmin() {
   const dispatch = useAppDispatch()
   const { user } = useAppSelector((state) => state.auth)
@@ -39,10 +37,10 @@ function RequireAdmin() {
       .catch((error) => {
         if (!active) return
         if (isUnauthorized(error)) {
-          toast.info('Session Expired!')
+          toast.info(AUTH_MESSAGES.SESSION_EXPIRED)
           dispatch(logUserOut())
         } else {
-          toast.error('You do not have admin access')
+          toast.error(AUTH_MESSAGES.ADMIN_ACCESS_DENIED)
         }
         setState('denied')
       })
@@ -60,9 +58,8 @@ function RequireAdmin() {
     )
   }
 
-  if (state === 'denied' || !me) return <Navigate to='/admin/login' replace />
+  if (state === 'denied' || !me) return <Navigate to={ROUTES.ADMIN_LOGIN} replace />
 
-  // Child pages read the verified admin with useOutletContext<AdminMe>().
   return <Outlet context={me} />
 }
 

@@ -1,5 +1,7 @@
 import Skeleton from './Skeleton'
 
+const COMMENT_PLACEHOLDER_COUNT = 2
+
 function PostDetailsSkeleton() {
   return (
     <div
@@ -10,30 +12,25 @@ function PostDetailsSkeleton() {
     >
       <span className='sr-only'>Loading story...</span>
 
-      {/* Back Breadcrumb */}
       <div className='flex items-center justify-between gap-3'>
         <Skeleton className='h-9 w-36 rounded-xl' />
       </div>
 
-      {/* Article Container */}
       <article className='neo-surface rounded-3xl overflow-hidden shadow-card'>
         <Skeleton className='w-full h-64 sm:h-96 rounded-none' />
 
         <div className='p-6 sm:p-10 space-y-6'>
-          {/* Tags */}
           <div className='flex items-center flex-wrap gap-2'>
             <Skeleton className='h-6 w-16 rounded-full' />
             <Skeleton className='h-6 w-20 rounded-full' />
             <Skeleton className='h-6 w-14 rounded-full' />
           </div>
 
-          {/* Headline */}
           <div className='space-y-2.5'>
             <Skeleton className='h-8 sm:h-10 w-11/12 rounded-xl' />
             <Skeleton className='h-8 sm:h-10 w-3/4 rounded-xl' />
           </div>
 
-          {/* Author & Metadata Bar */}
           <div className='flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200/80 dark:border-zinc-800'>
             <div className='flex items-center gap-3'>
               <Skeleton className='w-11 h-11 rounded-full shrink-0' />
@@ -48,7 +45,6 @@ function PostDetailsSkeleton() {
             <Skeleton className='h-9 w-24 rounded-full' />
           </div>
 
-          {/* Story Prose Body */}
           <div className='space-y-4'>
             <div className='space-y-2.5'>
               <Skeleton className='h-4 w-full' />
@@ -74,7 +70,6 @@ function PostDetailsSkeleton() {
         </div>
       </article>
 
-      {/* Discussion / Comments Card */}
       <section className='neo-surface rounded-3xl p-6 sm:p-8 shadow-card space-y-6'>
         <div className='flex items-center gap-2.5'>
           <Skeleton className='h-6 w-32 rounded-lg' />
@@ -84,7 +79,7 @@ function PostDetailsSkeleton() {
         <Skeleton className='h-24 w-full rounded-2xl' />
 
         <div className='space-y-3 pt-2'>
-          {[...Array(2)].map((_, idx) => (
+          {[...Array(COMMENT_PLACEHOLDER_COUNT)].map((_, idx) => (
             <div
               key={idx}
               className='rounded-2xl border border-slate-200/70 dark:border-zinc-800/80 bg-white/60 dark:bg-zinc-900/50 p-4 flex items-start gap-3'

@@ -3,6 +3,10 @@ import { BrowserRouter as Router, Route } from 'react-router-dom'
 
 import './App.css'
 
+import { APP_NAME, TOAST_AUTO_CLOSE_MS } from './constants/app'
+import { ADMIN_PERMISSIONS } from './constants/domain'
+import { ROUTES } from './constants/routes'
+import { STORAGE_KEYS } from './constants/storage'
 import Navbar from './components/Navbar'
 import AnimatedRoutes from './components/AnimatedRoutes'
 import VerifyBanner from './components/VerifyBanner'
@@ -46,13 +50,12 @@ function App() {
   const dispatch = useAppDispatch()
   const userId = useAppSelector((state) => state.auth.user?.result._id)
 
-  // Bookmarks, follows and the verified flag live on the server; refresh them on load / sign-in.
   useEffect(() => {
     if (userId && checkUserToken()) dispatch(refreshMe())
   }, [userId, dispatch])
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem('neo_blogs_theme')
+    const saved = localStorage.getItem(STORAGE_KEYS.THEME)
     if (saved === 'dark' || saved === 'light') return saved
     if (
       typeof window !== 'undefined' &&
@@ -70,7 +73,7 @@ function App() {
     } else {
       root.classList.remove('dark')
     }
-    localStorage.setItem('neo_blogs_theme', theme)
+    localStorage.setItem(STORAGE_KEYS.THEME, theme)
   }, [theme])
 
   const toggleTheme = () => {
@@ -94,36 +97,78 @@ function App() {
           className='flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 focus:outline-none'
         >
           <AnimatedRoutes>
-            <Route path='/' element={<Landing />} />
-            <Route path='/posts' element={<Home />} />
-            <Route path='/create' element={<CreatePost />} />
+            <Route path={ROUTES.LANDING} element={<Landing />} />
+            <Route path={ROUTES.POSTS} element={<Home />} />
+            <Route path={ROUTES.CREATE} element={<CreatePost />} />
             <Route path='/edit/:id' element={<CreatePost />} />
             <Route path='/post/:id' element={<PostDetails />} />
             <Route path='/tag/:tag' element={<TagPage />} />
             <Route path='/profile/:id' element={<Profile />} />
-            <Route path='/forgot-password' element={<ForgotPassword />} />
+            <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPassword />} />
             <Route path='/reset-password/:token' element={<ResetPassword />} />
             <Route path='/verify-email/:token' element={<VerifyEmail />} />
-            <Route path='/auth/github/callback' element={<GithubCallback />} />
+            <Route path={ROUTES.GITHUB_CALLBACK} element={<GithubCallback />} />
             <Route element={<RequireAuth />}>
-              <Route path='/dashboard' element={<Dashboard />} />
-              <Route path='/saved' element={<Saved />} />
-              <Route path='/settings' element={<Settings />} />
+              <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
+              <Route path={ROUTES.SAVED} element={<Saved />} />
+              <Route path={ROUTES.SETTINGS} element={<Settings />} />
             </Route>
-            <Route path='/admin/login' element={<AdminLogin />} />
+            <Route path={ROUTES.ADMIN_LOGIN} element={<AdminLogin />} />
             <Route element={<RequireAdmin />}>
               <Route element={<AdminLayout />}>
-                <Route path='/admin' element={<AdminDashboard />} />
-                <Route path='/admin/users' element={<Gate permission='users.view'><AdminUsers /></Gate>} />
-                <Route path='/admin/posts' element={<Gate permission='posts.view'><AdminPosts /></Gate>} />
-                <Route path='/admin/comments' element={<Gate permission='comments.moderate'><AdminComments /></Gate>} />
-                <Route path='/admin/admins' element={<Gate permission='admins.manage'><AdminAdmins /></Gate>} />
-                <Route path='/admin/roles' element={<Gate permission='roles.manage'><AdminRoles /></Gate>} />
-                <Route path='/admin/audit' element={<Gate permission='logs.view'><AdminAudit /></Gate>} />
+                <Route path={ROUTES.ADMIN} element={<AdminDashboard />} />
+                <Route
+                  path={ROUTES.ADMIN_USERS}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.USERS_VIEW}>
+                      <AdminUsers />
+                    </Gate>
+                  }
+                />
+                <Route
+                  path={ROUTES.ADMIN_POSTS}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.POSTS_VIEW}>
+                      <AdminPosts />
+                    </Gate>
+                  }
+                />
+                <Route
+                  path={ROUTES.ADMIN_COMMENTS}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.COMMENTS_MODERATE}>
+                      <AdminComments />
+                    </Gate>
+                  }
+                />
+                <Route
+                  path={ROUTES.ADMIN_ADMINS}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.ADMINS_MANAGE}>
+                      <AdminAdmins />
+                    </Gate>
+                  }
+                />
+                <Route
+                  path={ROUTES.ADMIN_ROLES}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.ROLES_MANAGE}>
+                      <AdminRoles />
+                    </Gate>
+                  }
+                />
+                <Route
+                  path={ROUTES.ADMIN_AUDIT}
+                  element={
+                    <Gate permission={ADMIN_PERMISSIONS.LOGS_VIEW}>
+                      <AdminAudit />
+                    </Gate>
+                  }
+                />
               </Route>
             </Route>
-            <Route path='/auth' element={<PrivateRoute />}>
-              <Route path='/auth' element={<Auth />} />
+            <Route path={ROUTES.AUTH} element={<PrivateRoute />}>
+              <Route path={ROUTES.AUTH} element={<Auth />} />
             </Route>
             <Route path='*' element={<NotFound />} />
           </AnimatedRoutes>
@@ -132,18 +177,20 @@ function App() {
           <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400'>
             <div className='flex items-center gap-2 font-medium'>
               <span className='inline-block w-2 h-2 rounded-full bg-gradient-to-r from-indigo-500 to-cyan-500' />
-              <span>Neo Blogs</span>
+              <span>{APP_NAME}</span>
               <span className='text-slate-300 dark:text-zinc-700'>•</span>
               <span>Modern Publishing Platform</span>
             </div>
-            <p>© {new Date().getFullYear()} Neo Blogs. All rights reserved.</p>
+            <p>
+              © {new Date().getFullYear()} {APP_NAME}. All rights reserved.
+            </p>
           </div>
         </footer>
       </Router>
       <OfflineBanner />
       <ToastContainer
         position='top-right'
-        autoClose={3000}
+        autoClose={TOAST_AUTO_CLOSE_MS}
         hideProgressBar={false}
         newestOnTop
         closeOnClick

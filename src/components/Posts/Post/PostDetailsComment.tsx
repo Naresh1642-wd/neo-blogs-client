@@ -9,26 +9,23 @@ import {
   FiCornerDownRight,
   FiLoader,
 } from 'react-icons/fi'
-import TimeAgo from 'javascript-time-ago'
-import en from 'javascript-time-ago/locale/en'
 
 import * as api from '../../../api'
+import { APP_NAME } from '../../../constants/app'
+import { MAX_COMMENT_LENGTH } from '../../../constants/limits'
+import { STORY_MESSAGES } from '../../../constants/messages'
+import { ROUTES } from '../../../constants/routes'
 import { useAuthGuard } from '../../../hooks/useAuthGuard'
 import { getApiError } from '../../../utils/apiError'
+import { formatRelativeTime } from '../../../utils/format'
 import type { PostComment, PostItem } from '../../../types'
 import UserAvatar from '../../UserAvatar'
-
-TimeAgo.addLocale(en)
-const timeAgo = new TimeAgo('en-US')
-
-const MAX_LENGTH = 500
 
 interface PostDetailsCommentProps {
   post: PostItem
   onPostUpdate: (updatedPost: PostItem) => void
 }
 
-/** Legacy comments stored the author as a "Name: text" prefix instead of a field. */
 function displayParts(comment: PostComment): { name: string; body: string } {
   if (comment.name) return { name: comment.name, body: comment.comment || '' }
   const raw = comment.comment || ''
@@ -69,7 +66,7 @@ function Composer({
       await onSubmit(value)
       setText('')
     } catch {
-      // The parent already told the user what went wrong; keep their text so nothing is lost.
+      return
     } finally {
       setBusy(false)
     }
@@ -81,7 +78,7 @@ function Composer({
         <textarea
           rows={compact ? 2 : 3}
           value={text}
-          maxLength={MAX_LENGTH}
+          maxLength={MAX_COMMENT_LENGTH}
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
           required
@@ -90,7 +87,7 @@ function Composer({
           className='w-full rounded-2xl border border-slate-200 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/70 p-4 pb-7 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 resize-y transition-all duration-200'
         />
         <span className='absolute bottom-2.5 right-3.5 font-mono text-[11px] text-slate-400 dark:text-zinc-500'>
-          {text.length}/{MAX_LENGTH}
+          {text.length}/{MAX_COMMENT_LENGTH}
         </span>
       </div>
       <div className='flex justify-end gap-2'>
@@ -122,7 +119,6 @@ function PostDetailsComment({ post, onPostUpdate }: PostDetailsCommentProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const comments = useMemo(() => post.comments || [], [post.comments])
 
-  // Group replies under their top-level comment, oldest first.
   const { topLevel, repliesByParent } = useMemo(() => {
     const byParent = new Map<string, PostComment[]>()
     const top: PostComment[] = []
@@ -143,7 +139,7 @@ function PostDetailsComment({ post, onPostUpdate }: PostDetailsCommentProps) {
       onPostUpdate(data)
       setReplyingTo(null)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not post your comment'))
+      toast.error(getApiError(error, STORY_MESSAGES.COMMENT_POST_FAILED))
       throw error
     }
   }
@@ -160,7 +156,7 @@ function PostDetailsComment({ post, onPostUpdate }: PostDetailsCommentProps) {
       const { data } = await api.deleteComment(post._id, comment._id)
       onPostUpdate(data)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not delete the comment'))
+      toast.error(getApiError(error, STORY_MESSAGES.COMMENT_DELETE_FAILED))
     } finally {
       setDeletingId(null)
     }
@@ -201,7 +197,7 @@ function PostDetailsComment({ post, onPostUpdate }: PostDetailsCommentProps) {
                 )}
                 {comment.createdAt && (
                   <span className='text-[11px] text-slate-400 dark:text-zinc-500'>
-                    {timeAgo.format(new Date(comment.createdAt))}
+                    {formatRelativeTime(comment.createdAt)}
                   </span>
                 )}
               </div>
@@ -280,10 +276,10 @@ function PostDetailsComment({ post, onPostUpdate }: PostDetailsCommentProps) {
       ) : (
         <div className='rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50 p-4 flex flex-col sm:flex-row items-center justify-between gap-3'>
           <p className='text-sm text-slate-600 dark:text-zinc-400'>
-            Sign in to Neo Blogs to join the conversation.
+            Sign in to {APP_NAME} to join the conversation.
           </p>
           <Link
-            to='/auth'
+            to={ROUTES.AUTH}
             state={{ from: `/post/${post._id}#comments` }}
             className='btn-anim inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shrink-0'
           >

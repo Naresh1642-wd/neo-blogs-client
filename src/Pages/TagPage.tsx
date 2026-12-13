@@ -6,17 +6,25 @@ import { BsChevronRight, BsChevronLeft } from 'react-icons/bs'
 
 import * as api from '../api'
 import PostGrid from '../components/Posts/PostGrid'
+import { APP_NAME } from '../constants/app'
+import {
+  FEED_PAGE_SIZE,
+  PAGINATION_RANGE_DISPLAYED,
+  RELATED_TAGS_LIMIT,
+} from '../constants/limits'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { useRemoteFeed } from '../hooks/useRemoteFeed'
-import { FEED_PAGE_SIZE } from '../services/posts'
 import type { TagCount } from '../types'
+import { parsePageParam } from '../utils/feedParams'
+import { scrollToTopSmooth } from '../utils/format'
 
 function TagPage() {
   const { tag: rawTag = '' } = useParams<{ tag: string }>()
   const tag = decodeURIComponent(rawTag)
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1)
+  const page = parsePageParam(searchParams.get('page'))
 
   const { posts, total, loading, error, update, remove } = useRemoteFeed({
     tags: [tag],
@@ -29,7 +37,7 @@ function TagPage() {
     let active = true
     api
       .getTags(tag)
-      .then(({ data }) => active && setRelated(data.tags.slice(0, 10)))
+      .then(({ data }) => active && setRelated(data.tags.slice(0, RELATED_TAGS_LIMIT)))
       .catch(() => active && setRelated([]))
     return () => {
       active = false
@@ -38,7 +46,7 @@ function TagPage() {
 
   useDocumentMeta({
     title: `#${tag}`,
-    description: `Stories tagged ${tag} on Neo Blogs.`,
+    description: `Stories tagged ${tag} on ${APP_NAME}.`,
   })
 
   return (
@@ -47,7 +55,7 @@ function TagPage() {
         <div className='animate-drift absolute -top-24 -right-24 w-64 h-64 rounded-full bg-gradient-to-br from-indigo-500/20 via-violet-500/20 to-cyan-500/20 blur-3xl pointer-events-none' />
         <div className='relative space-y-4'>
           <Link
-            to='/posts'
+            to={ROUTES.POSTS}
             className='inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors'
           >
             <FiArrowLeft className='w-4 h-4' />
@@ -105,7 +113,7 @@ function TagPage() {
               No stories with this tag yet
             </h2>
             <Link
-              to='/posts'
+              to={ROUTES.POSTS}
               className='btn-anim btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600'
             >
               Browse all stories
@@ -120,10 +128,10 @@ function TagPage() {
             activePage={page}
             itemsCountPerPage={FEED_PAGE_SIZE}
             totalItemsCount={total}
-            pageRangeDisplayed={3}
+            pageRangeDisplayed={PAGINATION_RANGE_DISPLAYED}
             onChange={(n: number) => {
               navigate(`/tag/${encodeURIComponent(tag)}?page=${n}`)
-              window.scrollTo({ top: 0, behavior: 'smooth' })
+              scrollToTopSmooth()
             }}
             prevPageText={<BsChevronLeft title='Previous Page' />}
             nextPageText={<BsChevronRight title='Next Page' />}

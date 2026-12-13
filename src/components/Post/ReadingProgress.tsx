@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 interface ReadingProgressProps {
-  /** The article element whose scroll progress is shown. */
   targetRef: RefObject<HTMLElement>
 }
 
-/** Thin bar fixed to the top of the viewport showing how far through a story you are. */
 function ReadingProgress({ targetRef }: ReadingProgressProps) {
   const [progress, setProgress] = useState(0)
   const frame = useRef<number | undefined>(undefined)

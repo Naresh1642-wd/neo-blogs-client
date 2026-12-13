@@ -1,13 +1,29 @@
 import { useEffect, useState } from 'react'
 import { FiList } from 'react-icons/fi'
 
+import {
+  MIN_TOC_HEADINGS,
+  TOC_INDENT_REM,
+  TOC_INTERSECTION_THRESHOLD,
+  TOC_ROOT_MARGIN,
+} from '../../constants/limits'
 import type { TocItem } from '../../utils/toc'
 
 interface TableOfContentsProps {
   items: TocItem[]
 }
 
-/** "On this page" list built from article headings, highlighting the section being read. */
+const SCROLL_INTO_VIEW_OPTIONS: ScrollIntoViewOptions = {
+  behavior: 'smooth',
+  block: 'start',
+}
+
+function findTopIntersectingId(entries: IntersectionObserverEntry[]): string | undefined {
+  return entries
+    .filter((e) => e.isIntersecting)
+    .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]?.target.id
+}
+
 function TableOfContents({ items }: TableOfContentsProps) {
   const [activeId, setActiveId] = useState<string>(items[0]?.id ?? '')
 
@@ -16,13 +32,10 @@ function TableOfContents({ items }: TableOfContentsProps) {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        // Prefer the topmost heading currently inside the reading zone.
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActiveId(visible[0].target.id)
+        const nextId = findTopIntersectingId(entries)
+        if (nextId) setActiveId(nextId)
       },
-      { rootMargin: '-96px 0px -65% 0px', threshold: 0 }
+      { rootMargin: TOC_ROOT_MARGIN, threshold: TOC_INTERSECTION_THRESHOLD }
     )
 
     items.forEach(({ id }) => {
@@ -32,12 +45,12 @@ function TableOfContents({ items }: TableOfContentsProps) {
     return () => observer.disconnect()
   }, [items])
 
-  if (items.length < 3) return null
+  if (items.length < MIN_TOC_HEADINGS) return null
 
   const goTo = (id: string) => {
     const el = document.getElementById(id)
     if (!el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.scrollIntoView(SCROLL_INTO_VIEW_OPTIONS)
     setActiveId(id)
   }
 
@@ -59,7 +72,7 @@ function TableOfContents({ items }: TableOfContentsProps) {
         </summary>
         <ol className='mt-3 space-y-0.5'>
           {items.map((item) => (
-            <li key={item.id} style={{ paddingLeft: `${(item.level - 1) * 0.85}rem` }}>
+            <li key={item.id} style={{ paddingLeft: `${(item.level - 1) * TOC_INDENT_REM}rem` }}>
               <a
                 href={`#${item.id}`}
                 onClick={(e) => {

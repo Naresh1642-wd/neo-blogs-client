@@ -10,15 +10,16 @@ import FeedToolbar, { type ViewMode } from '../components/Feed/FeedToolbar'
 import InfiniteLoader from '../components/Feed/InfiniteLoader'
 import SearchForm from '../components/Form/SearchForm'
 import Skeleton from '../components/Skeletons/Skeleton'
+import { APP_NAME } from '../constants/app'
+import { ROUTES } from '../constants/routes'
+import { STORAGE_KEYS } from '../constants/storage'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { useAppSelector } from '../store/hooks'
 import { parseFeedParams } from '../utils/feedParams'
 
-const VIEW_MODE_KEY = 'neo_blogs_feed_mode'
-
 function readViewMode(): ViewMode {
   try {
-    return localStorage.getItem(VIEW_MODE_KEY) === 'infinite' ? 'infinite' : 'pages'
+    return localStorage.getItem(STORAGE_KEYS.FEED_VIEW_MODE) === 'infinite' ? 'infinite' : 'pages'
   } catch {
     return 'pages'
   }
@@ -35,32 +36,30 @@ function Home() {
 
   useDocumentMeta({
     title: 'Stories',
-    description:
-      'Discover community stories, search by topic and tag, and follow the authors you enjoy on Neo Blogs.',
+    description: `Discover community stories, search by topic and tag, and follow the authors you enjoy on ${APP_NAME}.`,
   })
 
   useEffect(() => {
     try {
-      localStorage.setItem(VIEW_MODE_KEY, mode)
+      localStorage.setItem(STORAGE_KEYS.FEED_VIEW_MODE, mode)
     } catch {
-      // storage can be unavailable (private mode); the choice just won't persist
+      return
     }
   }, [mode])
 
   const handleCreateClick = () => {
-    navigate(user ? '/create' : '/auth')
+    navigate(user ? ROUTES.CREATE : ROUTES.AUTH)
   }
 
   return (
     <div className='space-y-8'>
-      {/* Editorial Hero Strip */}
       <section className='animate-fade-up relative overflow-hidden rounded-3xl neo-surface p-6 sm:p-8 shadow-card'>
         <div className='animate-drift absolute -top-24 -right-24 w-64 h-64 rounded-full bg-gradient-to-br from-indigo-500/20 via-violet-500/20 to-cyan-500/20 blur-3xl pointer-events-none' />
         <div className='relative flex flex-col md:flex-row md:items-center md:justify-between gap-6'>
           <div className='max-w-2xl space-y-2.5'>
             <div className='inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30'>
               <span className='w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse' />
-              <span>Neo Blogs Editorial</span>
+              <span>{APP_NAME} Editorial</span>
               {loading && !pageInfo ? (
                 <>
                   <span className='text-indigo-300 dark:text-indigo-600'>•</span>
@@ -84,7 +83,7 @@ function Home() {
             </h1>
             <p className='text-sm sm:text-base text-slate-600 dark:text-zinc-400 leading-relaxed'>
               Discover community perspectives, search across topics and tags, or
-              open the Neo Blogs studio to craft rich stories with images.
+              open the {APP_NAME} studio to craft rich stories with images.
             </p>
           </div>
 
@@ -108,9 +107,7 @@ function Home() {
         </div>
       </section>
 
-      {/* Main Content Grid */}
       <div className='grid grid-cols-1 lg:grid-cols-12 gap-8 items-start'>
-        {/* Feed + Pagination */}
         <div id='stories-feed' className='lg:col-span-8 flex flex-col'>
           <TagFilterBar />
           <FeedToolbar params={params} mode={mode} onModeChange={setMode} />
@@ -118,7 +115,6 @@ function Home() {
           {mode === 'infinite' ? <InfiniteLoader /> : <PaginationComp />}
         </div>
 
-        {/* Sticky Sidebar: Search + Studio CTA */}
         <aside className='stagger lg:col-span-4 space-y-6 lg:sticky lg:top-24'>
           <div style={{ ['--i' as string]: 2 }}>
             <SearchForm />
@@ -137,7 +133,7 @@ function Home() {
             </div>
             <div className='space-y-1.5'>
               <h2 className='text-base font-bold text-slate-900 dark:text-white'>
-                {user ? 'Ready to publish a story?' : 'Publish on Neo Blogs'}
+                {user ? 'Ready to publish a story?' : `Publish on ${APP_NAME}`}
               </h2>
               <p className='text-xs text-slate-500 dark:text-zinc-400 leading-relaxed'>
                 {user

@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import { STORAGE_KEYS } from '../constants/storage'
 import type { AuthUser, UserProfile } from '../types'
 
 interface AuthState {
@@ -7,7 +8,7 @@ interface AuthState {
 
 function getStoredUser(): AuthUser | null {
   try {
-    const raw = localStorage.getItem('user')
+    const raw = localStorage.getItem(STORAGE_KEYS.USER)
     return raw ? (JSON.parse(raw) as AuthUser) : null
   } catch {
     return null
@@ -23,20 +24,19 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     setUser(state, action: PayloadAction<AuthUser>) {
-      localStorage.setItem('user', JSON.stringify(action.payload))
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(action.payload))
       state.user = action.payload
     },
-    /** Merges fresh profile fields (bookmarks, avatar, ...) keeping the token. */
     updateUser(state, action: PayloadAction<Partial<UserProfile>>) {
       if (!state.user) return
       state.user = {
         ...state.user,
         result: { ...state.user.result, ...action.payload },
       }
-      localStorage.setItem('user', JSON.stringify(state.user))
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.user))
     },
     logUserOut(state) {
-      localStorage.removeItem('user')
+      localStorage.removeItem(STORAGE_KEYS.USER)
       state.user = null
     },
   },

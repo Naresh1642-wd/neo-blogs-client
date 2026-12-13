@@ -2,11 +2,10 @@ import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FiTag, FiX } from 'react-icons/fi'
 
+import { COLLAPSED_TAG_COUNT } from '../../constants/limits'
 import { useAppSelector } from '../../store/hooks'
 import { buildFeedUrl, parseFeedParams } from '../../utils/feedParams'
 import TagFilterSkeleton from '../Skeletons/TagFilterSkeleton'
-
-const COLLAPSED_COUNT = 12
 
 function TagFilterBar() {
   const { posts, pageInfo } = useAppSelector((state) => state.posts)
@@ -41,19 +40,17 @@ function TagFilterBar() {
 
   if (availableTags.length === 0) return null
 
-  // Keeps the search text, sort, date range and tab; only the tags change.
   const applyTags = (nextTags: string[]) => {
     navigate(buildFeedUrl({ ...feedParams, tags: nextTags, page: 1 }), {
       replace: true,
     })
   }
 
-  // Active tags always stay visible even when the list is collapsed.
   const visibleTags = expanded
     ? availableTags
     : availableTags.filter(
         (tag, i) =>
-          i < COLLAPSED_COUNT ||
+          i < COLLAPSED_TAG_COUNT ||
           activeTags.some((t) => t.toLowerCase() === tag.toLowerCase())
       )
   const hiddenCount = availableTags.length - visibleTags.length
@@ -107,7 +104,7 @@ function TagFilterBar() {
         )
       })}
 
-      {(hiddenCount > 0 || expanded) && availableTags.length > COLLAPSED_COUNT && (
+      {(hiddenCount > 0 || expanded) && availableTags.length > COLLAPSED_TAG_COUNT && (
         <button
           type='button'
           onClick={() => setExpanded((prev) => !prev)}

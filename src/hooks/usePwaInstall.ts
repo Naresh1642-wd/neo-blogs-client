@@ -5,10 +5,6 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-/**
- * Lets the UI offer "Install app". `canInstall` is only true once the browser
- * has decided the site is installable (HTTPS, manifest, service worker).
- */
 export function usePwaInstall() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
 

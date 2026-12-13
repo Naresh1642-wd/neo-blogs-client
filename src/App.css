@@ -46,7 +46,6 @@
   }
 }
 
-/* Keyboard focus: a clear ring for keyboard users that never shows on mouse clicks. */
 :focus-visible {
   outline: 2px solid #6366f1;
   outline-offset: 2px;
@@ -57,21 +56,18 @@ html.dark :focus-visible {
   outline-color: #a5b4fc;
 }
 
-/* Inputs already draw their own focus ring via Tailwind, so avoid doubling up. */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   outline: none;
 }
 
-/* Headings in stories stop below the sticky navbar when jumped to from the contents list. */
 .neo-prose h1,
 .neo-prose h2,
 .neo-prose h3 {
   scroll-margin-top: 6rem;
 }
 
-/* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -90,7 +86,6 @@ select:focus-visible {
   background: rgba(99, 102, 241, 0.65);
 }
 
-/* Modern Glass Surface */
 .neo-surface {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(16px);
@@ -103,13 +98,11 @@ html.dark .neo-surface {
   border: 1px solid rgba(63, 63, 70, 0.65);
 }
 
-/* Smooth image loading */
 .postImage img,
 .postDetailsImg img {
   display: block;
 }
 
-/* Skeleton Shimmer Animation */
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
@@ -159,7 +152,6 @@ html.dark .skeleton-shimmer::after {
   }
 }
 
-/* Page Transitions (driven by components/AnimatedRoutes.tsx) */
 .page-enter {
   animation: neo-page-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
@@ -193,13 +185,11 @@ html.dark .skeleton-shimmer::after {
   }
 }
 
-/* Staggered children: set --i on each child via inline style */
 .stagger > * {
   animation: neo-page-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--i, 0) * 70ms);
 }
 
-/* Button micro-interactions: lift on hover, press on click */
 .btn-anim {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease,
@@ -215,7 +205,6 @@ html.dark .skeleton-shimmer::after {
   transition-duration: 0.08s;
 }
 
-/* Gradient sheen sweeps across primary buttons on hover */
 .btn-sheen {
   position: relative;
   overflow: hidden;
@@ -242,7 +231,6 @@ html.dark .skeleton-shimmer::after {
   transform: translateX(120%) skewX(-20deg);
 }
 
-/* Global reduced-motion: keep the UI usable without movement */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -258,7 +246,6 @@ html.dark .skeleton-shimmer::after {
   }
 }
 
-/* Modern Pagination */
 .pagination {
   width: 100%;
   margin-top: 2rem;
@@ -329,7 +316,6 @@ html.dark .pagination li:hover:not(.disabled):not(.active) {
   box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.4);
 }
 
-/* Line clamp utilities for Tailwind < 3.3 */
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -344,7 +330,6 @@ html.dark .pagination li:hover:not(.disabled):not(.active) {
   overflow: hidden;
 }
 
-/* Prevent Chrome autofill from flashing bright white in dark mode */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
@@ -363,7 +348,6 @@ html.dark textarea:-webkit-autofill {
   caret-color: #f4f4f5;
 }
 
-/* Quill Rich Text Editor Theming */
 .neo-quill .ql-toolbar.ql-snow {
   border: none;
   border-bottom: 1px solid rgba(226, 232, 240, 0.9);
@@ -470,7 +454,6 @@ html.dark .neo-quill .ql-snow button.ql-active .ql-fill {
   fill: #818cf8;
 }
 
-/* Rendered Rich Article Prose */
 .neo-prose {
   font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
   line-height: 1.8;

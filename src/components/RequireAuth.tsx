@@ -2,11 +2,12 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useEffect } from 'react'
 
+import { AUTH_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
 import { checkUserToken } from '../services/checkUserToken'
 import { logUserOut } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 
-/** Guards routes that need an account; sends visitors to sign in and back again. */
 function RequireAuth() {
   const { user } = useAppSelector((state) => state.auth)
   const dispatch = useAppDispatch()
@@ -15,7 +16,7 @@ function RequireAuth() {
 
   useEffect(() => {
     if (expired) {
-      toast.info('Session Expired!')
+      toast.info(AUTH_MESSAGES.SESSION_EXPIRED)
       dispatch(logUserOut())
     }
   }, [expired, dispatch])
@@ -23,7 +24,7 @@ function RequireAuth() {
   if (!user || expired) {
     return (
       <Navigate
-        to='/auth'
+        to={ROUTES.AUTH}
         replace
         state={{ from: location.pathname + location.search }}
       />

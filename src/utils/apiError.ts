@@ -1,9 +1,13 @@
 import axios from 'axios'
 
-/** Extracts the server's `message` from a failed request, with a fallback. */
-export function getApiError(error: unknown, fallback = 'Something went wrong'): string {
+import { COMMON_UI_MESSAGES } from '../constants/messages'
+
+export function getApiError(
+  error: unknown,
+  fallback: string = COMMON_UI_MESSAGES.UNEXPECTED_ERROR
+): string {
   if (axios.isAxiosError<{ message?: string }>(error)) {
-    if (!error.response) return 'Unable to connect to server'
+    if (!error.response) return COMMON_UI_MESSAGES.NETWORK_ERROR
     return error.response.data?.message || fallback
   }
   return error instanceof Error && error.message ? error.message : fallback

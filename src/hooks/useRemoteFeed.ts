@@ -10,11 +10,6 @@ interface RemoteFeedState {
   error: boolean
 }
 
-/**
- * Fetches a page of the public feed into local state. Used by pages that list
- * stories outside the main feed (author profile, tag page) so they do not
- * disturb the Redux feed the home page relies on.
- */
 export function useRemoteFeed(request: api.FeedRequest, enabled = true) {
   const key = JSON.stringify(request)
   const [state, setState] = useState<RemoteFeedState>({

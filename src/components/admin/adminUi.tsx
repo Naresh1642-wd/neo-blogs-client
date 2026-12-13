@@ -3,12 +3,11 @@ import Pagination from 'react-js-pagination'
 import { BsChevronLeft, BsChevronRight } from 'react-icons/bs'
 import { FiSearch } from 'react-icons/fi'
 
+import { ADMIN_PERMISSIONS, DEFAULT_ROLE_COLOR, USER_ROLE } from '../../constants/domain'
+import { ADMIN_PAGINATION_RANGE_DISPLAYED, ADMIN_SEARCH_DEBOUNCE_MS } from '../../constants/limits'
 import { inputClass } from '../Form/Field'
 import type { UserRole } from '../../types'
 
-/* ------------------------------- data hooks ------------------------------- */
-
-/** Loads data for an admin page and reloads when `key` changes or `reload()` is called. */
 export function useAdminQuery<T>(load: () => Promise<T>, key: string) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(true)
@@ -35,7 +34,7 @@ export function useAdminQuery<T>(load: () => Promise<T>, key: string) {
   return { data, loading, error, reload, setData }
 }
 
-export function useDebounced<T>(value: T, ms = 300): T {
+export function useDebounced<T>(value: T, ms = ADMIN_SEARCH_DEBOUNCE_MS): T {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(value), ms)
@@ -43,8 +42,6 @@ export function useDebounced<T>(value: T, ms = 300): T {
   }, [value, ms])
   return debounced
 }
-
-/* ------------------------------- presentation ----------------------------- */
 
 export const tableWrap = 'neo-surface rounded-2xl shadow-card overflow-x-auto'
 export const tableClass = 'w-full text-sm text-left'
@@ -99,8 +96,8 @@ export function Badge({ tone, children }: { tone: 'green' | 'amber' | 'red' | 's
 }
 
 export function RoleBadge({ role }: { role: UserRole }) {
-  if (role === 'superadmin') return <Badge tone='violet'>Super admin</Badge>
-  if (role === 'admin') return <Badge tone='sky'>Admin</Badge>
+  if (role === USER_ROLE.SUPERADMIN) return <Badge tone='violet'>Super admin</Badge>
+  if (role === USER_ROLE.ADMIN) return <Badge tone='sky'>Admin</Badge>
   return <Badge tone='slate'>Reader</Badge>
 }
 
@@ -132,7 +129,7 @@ export function Pager({
         activePage={page}
         itemsCountPerPage={pageSize}
         totalItemsCount={total}
-        pageRangeDisplayed={5}
+        pageRangeDisplayed={ADMIN_PAGINATION_RANGE_DISPLAYED}
         onChange={onChange}
         prevPageText={<BsChevronLeft title='Previous Page' />}
         nextPageText={<BsChevronRight title='Next Page' />}
@@ -143,54 +140,71 @@ export function Pager({
 }
 
 export const PERMISSION_LABELS: Record<string, string> = {
-  'users.view': 'View users',
-  'users.suspend': 'Suspend users',
-  'users.resetPassword': 'Send password resets',
-  'users.delete': 'Delete users',
-  'posts.view': 'View all stories',
-  'posts.moderate': 'Unpublish / restore stories',
-  'posts.delete': 'Delete stories',
-  'comments.moderate': 'Moderate comments',
-  'admins.manage': 'Manage admins',
-  'permissions.grant': 'Grant permissions',
-  'roles.manage': 'Manage roles',
-  'logs.view': 'View audit logs',
+  [ADMIN_PERMISSIONS.USERS_VIEW]: 'View users',
+  [ADMIN_PERMISSIONS.USERS_SUSPEND]: 'Suspend users',
+  [ADMIN_PERMISSIONS.USERS_RESET_PASSWORD]: 'Send password resets',
+  [ADMIN_PERMISSIONS.USERS_DELETE]: 'Delete users',
+  [ADMIN_PERMISSIONS.POSTS_VIEW]: 'View all stories',
+  [ADMIN_PERMISSIONS.POSTS_MODERATE]: 'Unpublish / restore stories',
+  [ADMIN_PERMISSIONS.POSTS_DELETE]: 'Delete stories',
+  [ADMIN_PERMISSIONS.COMMENTS_MODERATE]: 'Moderate comments',
+  [ADMIN_PERMISSIONS.ADMINS_MANAGE]: 'Manage admins',
+  [ADMIN_PERMISSIONS.PERMISSIONS_GRANT]: 'Grant permissions',
+  [ADMIN_PERMISSIONS.ROLES_MANAGE]: 'Manage roles',
+  [ADMIN_PERMISSIONS.LOGS_VIEW]: 'View audit logs',
 }
 
-/** Grantable permissions grouped by area, with what each one actually allows. */
 export const PERMISSION_GROUPS: { area: string; items: { id: string; label: string; help: string }[] }[] = [
   {
     area: 'Users',
     items: [
-      { id: 'users.view', label: 'View users', help: 'See the reader list, emails and join dates' },
-      { id: 'users.suspend', label: 'Suspend users', help: 'Block and unblock readers from signing in' },
-      { id: 'users.resetPassword', label: 'Send password resets', help: 'Email a reader a reset link and sign them out' },
-      { id: 'users.delete', label: 'Delete users', help: 'Permanently remove a reader and all their content' },
+      { id: ADMIN_PERMISSIONS.USERS_VIEW, label: 'View users', help: 'See the reader list, emails and join dates' },
+      { id: ADMIN_PERMISSIONS.USERS_SUSPEND, label: 'Suspend users', help: 'Block and unblock readers from signing in' },
+      { id: ADMIN_PERMISSIONS.USERS_RESET_PASSWORD, label: 'Send password resets', help: 'Email a reader a reset link and sign them out' },
+      { id: ADMIN_PERMISSIONS.USERS_DELETE, label: 'Delete users', help: 'Permanently remove a reader and all their content' },
     ],
   },
   {
     area: 'Stories',
     items: [
-      { id: 'posts.view', label: 'View all stories', help: 'Including drafts and scheduled stories' },
-      { id: 'posts.moderate', label: 'Take down / restore', help: 'Unpublish a story with a reason, or restore it' },
-      { id: 'posts.delete', label: 'Delete stories', help: 'Permanently remove a story' },
+      { id: ADMIN_PERMISSIONS.POSTS_VIEW, label: 'View all stories', help: 'Including drafts and scheduled stories' },
+      { id: ADMIN_PERMISSIONS.POSTS_MODERATE, label: 'Take down / restore', help: 'Unpublish a story with a reason, or restore it' },
+      { id: ADMIN_PERMISSIONS.POSTS_DELETE, label: 'Delete stories', help: 'Permanently remove a story' },
     ],
   },
   {
     area: 'Comments',
-    items: [{ id: 'comments.moderate', label: 'Moderate comments', help: 'Review recent comments and delete them' }],
+    items: [{ id: ADMIN_PERMISSIONS.COMMENTS_MODERATE, label: 'Moderate comments', help: 'Review recent comments and delete them' }],
   },
 ]
 
-/** Starting points offered when creating a role. */
 export const ROLE_TEMPLATES: { name: string; description: string; color: string; permissions: string[] }[] = [
-  { name: 'Moderator', description: 'Keeps stories and comments within the rules', color: 'amber', permissions: ['posts.view', 'posts.moderate', 'comments.moderate'] },
-  { name: 'Support', description: 'Helps readers with their accounts', color: 'sky', permissions: ['users.view', 'users.suspend', 'users.resetPassword'] },
-  { name: 'Editor', description: 'Full control over published content', color: 'violet', permissions: ['posts.view', 'posts.moderate', 'posts.delete', 'comments.moderate'] },
-  { name: 'Viewer', description: 'Read-only access to users and stories', color: 'slate', permissions: ['users.view', 'posts.view'] },
+  {
+    name: 'Moderator',
+    description: 'Keeps stories and comments within the rules',
+    color: 'amber',
+    permissions: [ADMIN_PERMISSIONS.POSTS_VIEW, ADMIN_PERMISSIONS.POSTS_MODERATE, ADMIN_PERMISSIONS.COMMENTS_MODERATE],
+  },
+  {
+    name: 'Support',
+    description: 'Helps readers with their accounts',
+    color: 'sky',
+    permissions: [ADMIN_PERMISSIONS.USERS_VIEW, ADMIN_PERMISSIONS.USERS_SUSPEND, ADMIN_PERMISSIONS.USERS_RESET_PASSWORD],
+  },
+  {
+    name: 'Editor',
+    description: 'Full control over published content',
+    color: 'violet',
+    permissions: [ADMIN_PERMISSIONS.POSTS_VIEW, ADMIN_PERMISSIONS.POSTS_MODERATE, ADMIN_PERMISSIONS.POSTS_DELETE, ADMIN_PERMISSIONS.COMMENTS_MODERATE],
+  },
+  {
+    name: 'Viewer',
+    description: 'Read-only access to users and stories',
+    color: 'slate',
+    permissions: [ADMIN_PERMISSIONS.USERS_VIEW, ADMIN_PERMISSIONS.POSTS_VIEW],
+  },
 ]
 
-/** Tailwind classes for each role colour (dot + soft badge). */
 export const ROLE_COLOR_CLASSES: Record<string, { dot: string; badge: string }> = {
   indigo: { dot: 'bg-indigo-500', badge: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30' },
   violet: { dot: 'bg-violet-500', badge: 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30' },
@@ -203,7 +217,7 @@ export const ROLE_COLOR_CLASSES: Record<string, { dot: string; badge: string }> 
 }
 
 export function CustomRoleBadge({ name, color }: { name: string; color?: string | null }) {
-  const c = ROLE_COLOR_CLASSES[color ?? 'indigo'] ?? ROLE_COLOR_CLASSES.indigo
+  const c = ROLE_COLOR_CLASSES[color ?? DEFAULT_ROLE_COLOR] ?? ROLE_COLOR_CLASSES[DEFAULT_ROLE_COLOR]
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${c.badge}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />
@@ -212,5 +226,4 @@ export function CustomRoleBadge({ name, color }: { name: string; color?: string 
   )
 }
 
-export const formatDate =(iso?: string) =>
-  iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+export { formatDateTime as formatDate } from '../../utils/format'

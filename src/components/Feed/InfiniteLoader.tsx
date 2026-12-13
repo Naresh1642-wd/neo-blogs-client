@@ -6,10 +6,9 @@ import { loadFeed, loadMoreFeed } from '../../services/posts'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { feedKey, parseFeedParams } from '../../utils/feedParams'
 
-/**
- * Endless-scroll alternative to <PaginationComp />. Loads page 1 whenever the
- * filters change, then appends further pages as the sentinel scrolls into view.
- */
+const INITIAL_NEXT_PAGE = 2
+const INTERSECTION_ROOT_MARGIN = '400px 0px'
+
 function InfiniteLoader() {
   const dispatch = useAppDispatch()
   const location = useLocation()
@@ -19,20 +18,18 @@ function InfiniteLoader() {
   const params = useMemo(() => parseFeedParams(location.search), [location.search])
   const key = feedKey(params)
 
-  const nextPage = useRef(2)
+  const nextPage = useRef(INITIAL_NEXT_PAGE)
   const inFlight = useRef(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  // Fresh filters => start again from page 1.
   useEffect(() => {
-    nextPage.current = 2
+    nextPage.current = INITIAL_NEXT_PAGE
     inFlight.current = false
     setFailed(false)
     setLoadingMore(false)
     dispatch(loadFeed({ ...params, page: 1 }))
-    // `key` covers every filter; the page param is deliberately ignored in this mode.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, dispatch])
 
@@ -61,7 +58,7 @@ function InfiniteLoader() {
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore()
       },
-      { rootMargin: '400px 0px' }
+      { rootMargin: INTERSECTION_ROOT_MARGIN }
     )
     observer.observe(el)
     return () => observer.disconnect()

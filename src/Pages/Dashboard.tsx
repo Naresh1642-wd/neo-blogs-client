@@ -14,35 +14,40 @@ import {
   FiCalendar,
   FiBarChart2,
 } from 'react-icons/fi'
-import TimeAgo from 'javascript-time-ago'
-import en from 'javascript-time-ago/locale/en'
 
 import * as api from '../api'
 import Skeleton from '../components/Skeletons/Skeleton'
+import { APP_NAME } from '../constants/app'
+import { POST_STATUS } from '../constants/domain'
+import {
+  DASHBOARD_LIST_SKELETON_COUNT,
+  DASHBOARD_STATS_SKELETON_COUNT,
+  DASHBOARD_ITEM_STAGGER_MS,
+  MAX_STAGGER_INDEX,
+} from '../constants/limits'
+import { STORY_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import type { MyPostsStats, PostItem, PostStatus } from '../types'
 import { getApiError } from '../utils/apiError'
-import { formatCount, formatDateTime } from '../utils/format'
-import { stripHtml } from '../utils/uploadImage'
-
-TimeAgo.addLocale(en)
-const timeAgo = new TimeAgo('en-US')
+import { formatCount, formatDateTime, formatRelativeTime } from '../utils/format'
+import { stripHtml } from '../utils/text'
 
 type Filter = 'all' | PostStatus
 
 const STATUS_STYLE: Record<PostStatus, string> = {
-  published:
+  [POST_STATUS.PUBLISHED]:
     'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
-  draft:
+  [POST_STATUS.DRAFT]:
     'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
-  scheduled:
+  [POST_STATUS.SCHEDULED]:
     'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30',
 }
 
 const STATUS_LABEL: Record<PostStatus, string> = {
-  published: 'Published',
-  draft: 'Draft',
-  scheduled: 'Scheduled',
+  [POST_STATUS.PUBLISHED]: 'Published',
+  [POST_STATUS.DRAFT]: 'Draft',
+  [POST_STATUS.SCHEDULED]: 'Scheduled',
 }
 
 function StatCard({
@@ -98,7 +103,6 @@ function Dashboard() {
     }
   }, [])
 
-  // Totals follow the list so edits and deletes update the numbers without a reload.
   const totals = useMemo<MyPostsStats>(() => {
     const t: MyPostsStats = {
       total: posts.length,
@@ -110,9 +114,9 @@ function Dashboard() {
       comments: 0,
     }
     for (const p of posts) {
-      const s = p.status ?? 'published'
+      const s = p.status ?? POST_STATUS.PUBLISHED
       t[s] += 1
-      if (s === 'published') {
+      if (s === POST_STATUS.PUBLISHED) {
         t.views += p.views ?? 0
         t.likes += p.likes?.length ?? 0
         t.comments += p.comments?.length ?? 0
@@ -121,17 +125,17 @@ function Dashboard() {
     return t
   }, [posts])
 
-  const shown = filter === 'all' ? posts : posts.filter((p) => (p.status ?? 'published') === filter)
+  const shown = filter === 'all' ? posts : posts.filter((p) => (p.status ?? POST_STATUS.PUBLISHED) === filter)
 
   const handleUnpublish = async (post: PostItem) => {
     if (!window.confirm('Move this story back to drafts? It will no longer be public.')) return
     setBusyId(post._id)
     try {
-      const { data } = await api.updatePost({ status: 'draft' }, post._id)
+      const { data } = await api.updatePost({ status: POST_STATUS.DRAFT }, post._id)
       setPosts((prev) => prev.map((p) => (p._id === post._id ? { ...p, ...data } : p)))
-      toast.success('Moved to drafts')
+      toast.success(STORY_MESSAGES.STORY_MOVED_TO_DRAFTS)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not unpublish this story'))
+      toast.error(getApiError(error, STORY_MESSAGES.STORY_UNPUBLISH_FAILED))
     } finally {
       setBusyId(null)
     }
@@ -143,9 +147,9 @@ function Dashboard() {
     try {
       await api.deletePost(post._id)
       setPosts((prev) => prev.filter((p) => p._id !== post._id))
-      toast.success('Story deleted')
+      toast.success(STORY_MESSAGES.STORY_DELETED)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not delete this story'))
+      toast.error(getApiError(error, STORY_MESSAGES.STORY_DELETE_FAILED))
     } finally {
       setBusyId(null)
     }
@@ -153,9 +157,9 @@ function Dashboard() {
 
   const tabs: { key: Filter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: totals.total },
-    { key: 'published', label: 'Published', count: totals.published },
-    { key: 'draft', label: 'Drafts', count: totals.draft },
-    { key: 'scheduled', label: 'Scheduled', count: totals.scheduled },
+    { key: POST_STATUS.PUBLISHED, label: 'Published', count: totals.published },
+    { key: POST_STATUS.DRAFT, label: 'Drafts', count: totals.draft },
+    { key: POST_STATUS.SCHEDULED, label: 'Scheduled', count: totals.scheduled },
   ]
 
   return (
@@ -175,7 +179,7 @@ function Dashboard() {
           </div>
         </div>
         <Link
-          to='/create'
+          to={ROUTES.CREATE}
           className='btn-anim btn-sheen inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-md shadow-indigo-500/25'
         >
           <FiFeather className='w-4 h-4' />
@@ -183,13 +187,12 @@ function Dashboard() {
         </Link>
       </header>
 
-      {/* Totals */}
       <section
         aria-label='Totals'
         className='stagger grid grid-cols-2 lg:grid-cols-4 gap-4'
       >
         {loading || !stats ? (
-          [...Array(4)].map((_, i) => (
+          [...Array(DASHBOARD_STATS_SKELETON_COUNT)].map((_, i) => (
             <div key={i} className='neo-surface rounded-2xl p-4 flex items-center gap-3'>
               <Skeleton className='w-10 h-10 rounded-xl' />
               <div className='space-y-2 flex-1'>
@@ -216,7 +219,6 @@ function Dashboard() {
         )}
       </section>
 
-      {/* Filter tabs */}
       <div
         role='tablist'
         aria-label='Filter stories by status'
@@ -241,10 +243,9 @@ function Dashboard() {
         ))}
       </div>
 
-      {/* Story list */}
       {loading ? (
         <div className='space-y-3' role='status' aria-busy='true' aria-label='Loading your stories'>
-          {[...Array(3)].map((_, i) => (
+          {[...Array(DASHBOARD_LIST_SKELETON_COUNT)].map((_, i) => (
             <div key={i} className='neo-surface rounded-2xl p-4 flex gap-4'>
               <Skeleton className='w-24 h-20 rounded-xl shrink-0' />
               <div className='flex-1 space-y-2.5'>
@@ -267,7 +268,7 @@ function Dashboard() {
             {filter === 'all' ? 'You have not written anything yet' : `No ${filter} stories`}
           </h2>
           <Link
-            to='/create'
+            to={ROUTES.CREATE}
             className='btn-anim btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600'
           >
             Write a story
@@ -276,13 +277,13 @@ function Dashboard() {
       ) : (
         <ul className='space-y-3'>
           {shown.map((post, index) => {
-            const status = post.status ?? 'published'
+            const status = post.status ?? POST_STATUS.PUBLISHED
             const excerpt = stripHtml(post.message || '')
             const busy = busyId === post._id
             return (
               <li
                 key={post._id}
-                style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                style={{ animationDelay: `${Math.min(index, MAX_STAGGER_INDEX) * DASHBOARD_ITEM_STAGGER_MS}ms` }}
                 className='animate-fade-up neo-surface rounded-2xl p-4 shadow-card flex flex-col sm:flex-row gap-4'
               >
                 <div className='w-full sm:w-32 h-32 sm:h-24 rounded-xl overflow-hidden bg-slate-100 dark:bg-zinc-900 shrink-0'>
@@ -295,7 +296,7 @@ function Dashboard() {
                     />
                   ) : (
                     <div className='w-full h-full bg-gradient-to-br from-indigo-500/20 via-violet-500/20 to-cyan-500/25 flex items-center justify-center text-xs font-extrabold text-indigo-600/70 dark:text-indigo-300/70'>
-                      Neo Blogs
+                      {APP_NAME}
                     </div>
                   )}
                 </div>
@@ -312,15 +313,14 @@ function Dashboard() {
                         Taken down by a moderator{post.moderation.reason ? `: ${post.moderation.reason}` : ''}
                       </span>
                     )}
-                    {status === 'scheduled' && (
+                    {status === POST_STATUS.SCHEDULED && (
                       <span className='inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-sky-300'>
                         <FiCalendar className='w-3 h-3' />
                         {formatDateTime(post.publishAt)}
                       </span>
                     )}
                     <span className='text-[11px] text-slate-400 dark:text-zinc-500'>
-                      Edited{' '}
-                      {timeAgo.format(new Date(post.updatedAt || post.createdAt || Date.now()))}
+                      Edited {formatRelativeTime(post.updatedAt || post.createdAt || Date.now())}
                     </span>
                   </div>
 
@@ -333,7 +333,7 @@ function Dashboard() {
                     </p>
                   )}
 
-                  {status === 'published' && (
+                  {status === POST_STATUS.PUBLISHED && (
                     <p className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 dark:text-zinc-400'>
                       <span className='inline-flex items-center gap-1' title='Views'>
                         <FiEye className='w-3.5 h-3.5' />
@@ -359,16 +359,16 @@ function Dashboard() {
                     className='btn-anim inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-50'
                   >
                     <FiEdit3 className='w-3.5 h-3.5' />
-                    <span>{status === 'draft' ? 'Continue' : 'Edit'}</span>
+                    <span>{status === POST_STATUS.DRAFT ? 'Continue' : 'Edit'}</span>
                   </button>
                   <Link
                     to={`/post/${post._id}`}
                     className='btn-anim inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700'
                   >
                     <FiExternalLink className='w-3.5 h-3.5' />
-                    <span>{status === 'published' ? 'View' : 'Preview'}</span>
+                    <span>{status === POST_STATUS.PUBLISHED ? 'View' : 'Preview'}</span>
                   </Link>
-                  {status === 'published' && (
+                  {status === POST_STATUS.PUBLISHED && (
                     <button
                       type='button'
                       onClick={() => handleUnpublish(post)}

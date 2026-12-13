@@ -32,7 +32,6 @@ function toneFor(action: string): 'red' | 'amber' | 'green' | 'sky' | 'slate' | 
   return 'slate'
 }
 
-/** One readable line from the stored details. */
 function describe(entry: AuditEntry): string {
   const m = (entry.meta ?? {}) as Record<string, unknown>
   const bits: string[] = []
@@ -59,7 +58,6 @@ function AdminAudit() {
 
   useDocumentMeta({ title: 'Audit log · Super admin' })
 
-  // Dates are local calendar days; the end date includes the whole day.
   const query = {
     q,
     action,

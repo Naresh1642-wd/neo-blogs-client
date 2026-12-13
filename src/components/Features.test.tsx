@@ -13,7 +13,8 @@ import Field from './Form/Field'
 import TagsInput from './Form/TagsInput'
 import VerifyBanner from './VerifyBanner'
 
-// jsdom has no IntersectionObserver
+const FUTURE_JWT_EXP = 4102444800
+
 beforeAll(() => {
   ;(window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
     observe() {}
@@ -64,8 +65,7 @@ describe('RequireAuth', () => {
   })
 
   it('lets a signed-in user with a valid token through', () => {
-    // A JWT whose exp is far in the future (react-jwt only decodes the payload)
-    const payload = btoa(JSON.stringify({ exp: 4102444800 }))
+    const payload = btoa(JSON.stringify({ exp: FUTURE_JWT_EXP }))
     const token = `x.${payload}.y`
     localStorage.setItem('user', JSON.stringify({ ...user(), token }))
     renderWith(

@@ -6,6 +6,7 @@ import { FiKey, FiLoader, FiMail, FiArrowLeft, FiCheckCircle } from 'react-icons
 import * as api from '../api'
 import AuthCard from '../components/Auth/AuthCard'
 import Field from '../components/Form/Field'
+import { AUTH_MESSAGES } from '../constants/messages'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { getApiError } from '../utils/apiError'
 
@@ -24,7 +25,7 @@ function ForgotPassword() {
       await api.forgotPassword(email.trim())
       setSent(true)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not send the reset email'))
+      toast.error(getApiError(error, AUTH_MESSAGES.RESET_EMAIL_FAILED))
     } finally {
       setBusy(false)
     }

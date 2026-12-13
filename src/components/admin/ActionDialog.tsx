@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Dialog, Transition } from '@headlessui/react'
 import { FiAlertTriangle, FiLoader } from 'react-icons/fi'
 
+import { MAX_REASON_LENGTH } from '../../constants/limits'
 import { inputClass } from '../Form/Field'
 
 export interface ActionDialogProps {
@@ -9,21 +10,15 @@ export interface ActionDialogProps {
   title: string
   description?: ReactNode
   confirmLabel: string
-  /** Red styling for destructive actions. */
   danger?: boolean
-  /** Ask for a reason; `required` blocks confirming without one. */
   reason?: 'optional' | 'required'
-  /** Extra fields (e.g. a new password) rendered above the reason box. */
   children?: ReactNode
-  /** Disable confirm until the caller's own fields are valid. */
   canConfirm?: boolean
-  /** lg = wider panel for forms such as the permission matrix. */
   size?: 'md' | 'lg'
   onConfirm: (reason: string) => Promise<void> | void
   onClose: () => void
 }
 
-/** Accessible confirmation modal (focus trap, Esc to close) built on Headless UI. */
 function ActionDialog({
   open,
   title,
@@ -114,7 +109,7 @@ function ActionDialog({
                     <textarea
                       id='action-reason'
                       rows={3}
-                      maxLength={300}
+                      maxLength={MAX_REASON_LENGTH}
                       value={text}
                       onChange={(e) => setText(e.target.value)}
                       placeholder='Recorded in the audit log and shared with the author where relevant'

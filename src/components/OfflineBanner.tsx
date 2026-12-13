@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FiWifiOff } from 'react-icons/fi'
 
-/** Tells people when they are offline; stories they opened recently still load from cache. */
 function OfflineBanner() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
 

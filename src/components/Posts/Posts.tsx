@@ -2,6 +2,9 @@ import { useMemo } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { FiSearch, FiX, FiBookOpen, FiUsers } from 'react-icons/fi'
 
+import { APP_NAME } from '../../constants/app'
+import { FEED_SKELETON_COUNT } from '../../constants/limits'
+import { ROUTES } from '../../constants/routes'
 import { useAppSelector } from '../../store/hooks'
 import { buildFeedUrl, isSearching, parseFeedParams } from '../../utils/feedParams'
 import Post from './Post/Post'
@@ -17,7 +20,6 @@ function Posts() {
   const isFiltered =
     isSearchMode || params.range !== 'any' || Boolean(params.author)
   const isFollowing = params.feed === 'following'
-  // Removes only the text/tag search, keeping sort, range and the active tab.
   const clearSearchUrl = buildFeedUrl({
     sort: params.sort,
     range: params.range,
@@ -33,7 +35,7 @@ function Posts() {
         className='grid grid-cols-1 sm:grid-cols-2 gap-6'
       >
         <span className='sr-only'>Loading stories...</span>
-        {[...Array(6)].map((_, idx) => (
+        {[...Array(FEED_SKELETON_COUNT)].map((_, idx) => (
           <PostCardSkeleton key={idx} />
         ))}
       </div>
@@ -55,7 +57,7 @@ function Posts() {
         : 'Follow authors from their story or profile page and their new posts will show up here.'
       : isFiltered
       ? 'Try adjusting your keywords, date range or the active tag filters.'
-      : 'Be the first to share a story on Neo Blogs using the composer.'
+      : `Be the first to share a story on ${APP_NAME} using the composer.`
 
     return (
       <div className='animate-scale-in neo-surface rounded-3xl p-10 sm:p-14 text-center shadow-card flex flex-col items-center justify-center gap-4'>
@@ -70,7 +72,7 @@ function Posts() {
         </div>
         {(isFiltered || isFollowing) && (
           <Link
-            to={isFiltered ? buildFeedUrl({ feed: params.feed }) : '/posts'}
+            to={isFiltered ? buildFeedUrl({ feed: params.feed }) : ROUTES.POSTS}
             className='btn-anim btn-sheen mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm hover:shadow-md'
           >
             <FiX className='w-4 h-4' />

@@ -19,14 +19,15 @@ import {
 import * as api from '../api'
 import Field, { inputClass } from '../components/Form/Field'
 import UserAvatar from '../components/UserAvatar'
+import { APP_NAME } from '../constants/app'
+import { MAX_BIO_LENGTH, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '../constants/limits'
+import { AUTH_MESSAGES, COMMON_UI_MESSAGES } from '../constants/messages'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { updateUser } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { getApiError } from '../utils/apiError'
 import { uploadImageToCloudinary } from '../utils/uploadImage'
 import { isImage } from '../validImage'
-
-const MAX_BIO = 280
 
 function Section({
   title,
@@ -82,14 +83,14 @@ function Settings() {
     e.target.value = ''
     if (!file) return
     if (!isImage(file)) {
-      toast.error('Please choose an image file')
+      toast.error(COMMON_UI_MESSAGES.CHOOSE_IMAGE_FILE)
       return
     }
     setUploading(true)
     try {
       setAvatar(await uploadImageToCloudinary(file))
     } catch (error) {
-      toast.error(getApiError(error, 'Photo upload failed'))
+      toast.error(getApiError(error, AUTH_MESSAGES.PHOTO_UPLOAD_FAILED))
     } finally {
       setUploading(false)
     }
@@ -98,16 +99,16 @@ function Settings() {
   const handleProfileSave = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      toast.error('Name cannot be empty')
+      toast.error(AUTH_MESSAGES.NAME_REQUIRED)
       return
     }
     setSavingProfile(true)
     try {
       const { data } = await api.updateMe({ name: name.trim(), bio: bio.trim(), avatar })
       dispatch(updateUser(data.result))
-      toast.success('Profile updated')
+      toast.success(AUTH_MESSAGES.PROFILE_UPDATED)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not update your profile'))
+      toast.error(getApiError(error, AUTH_MESSAGES.PROFILE_UPDATE_FAILED))
     } finally {
       setSavingProfile(false)
     }
@@ -116,7 +117,7 @@ function Settings() {
   const handlePasswordSave = async (e: FormEvent) => {
     e.preventDefault()
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords Do Not Match!')
+      toast.error(AUTH_MESSAGES.PASSWORDS_MISMATCH)
       return
     }
     setSavingPassword(true)
@@ -126,9 +127,9 @@ function Settings() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      toast.success('Password updated')
+      toast.success(AUTH_MESSAGES.PASSWORD_UPDATED)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not update your password'))
+      toast.error(getApiError(error, AUTH_MESSAGES.PASSWORD_UPDATE_FAILED))
     } finally {
       setSavingPassword(false)
     }
@@ -140,7 +141,7 @@ function Settings() {
       const { data } = await api.resendVerification()
       toast.success(data.message)
     } catch (error) {
-      toast.error(getApiError(error, 'Could not send the verification email'))
+      toast.error(getApiError(error, AUTH_MESSAGES.VERIFICATION_EMAIL_FAILED))
     } finally {
       setResending(false)
     }
@@ -186,7 +187,7 @@ function Settings() {
         <div style={{ ['--i' as string]: 0 }}>
           <Section
             title='Profile'
-            description='This is how other readers and writers see you on Neo Blogs.'
+            description={`This is how other readers and writers see you on ${APP_NAME}.`}
           >
             <form onSubmit={handleProfileSave} className='space-y-5'>
               <div className='flex items-center gap-4'>
@@ -234,7 +235,7 @@ function Settings() {
                 label='Display name'
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                maxLength={60}
+                maxLength={MAX_NAME_LENGTH}
                 required
                 autoComplete='name'
                 icon={<FiUser className='w-4 h-4' />}
@@ -247,13 +248,13 @@ function Settings() {
                     Bio
                   </label>
                   <span className='font-mono text-[11px] text-slate-400 dark:text-zinc-500'>
-                    {bio.length}/{MAX_BIO}
+                    {bio.length}/{MAX_BIO_LENGTH}
                   </span>
                 </div>
                 <textarea
                   id='profile-bio'
                   rows={3}
-                  maxLength={MAX_BIO}
+                  maxLength={MAX_BIO_LENGTH}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder='Tell readers a little about yourself...'
@@ -335,19 +336,19 @@ function Settings() {
                 label='New password'
                 type={showPasswords ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete='new-password'
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 icon={<FiLock className='w-4 h-4' />}
                 trailing={hasPassword ? undefined : toggleVisibility}
-                hint='At least 6 characters.'
+                hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
               />
               <Field
                 label='Confirm new password'
                 type={showPasswords ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete='new-password'
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

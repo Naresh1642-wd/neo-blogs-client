@@ -1,14 +1,4 @@
-/* Neo Blogs service worker
- *
- * - App shell: network-first for page loads, falling back to the cached shell offline.
- * - Static files (hashed JS/CSS, images, fonts): cache-first / stale-while-revalidate.
- * - Public story data (GET /posts, /posts/:id, trending, tags, related): network-first,
- *   so stories opened recently still open offline. Drafts and anything personal
- *   (/user/*, /posts/mine, the "following" feed) are never cached.
- *
- * Bump VERSION to drop every cache on the next deploy.
- */
-const VERSION = 'v2' // v2: new N logo and icons
+const VERSION = 'v2'
 const SHELL_CACHE = `neo-shell-${VERSION}`
 const ASSET_CACHE = `neo-assets-${VERSION}`
 const API_CACHE = `neo-api-${VERSION}`
@@ -18,12 +8,16 @@ const SHELL_URLS = ['/', '/index.html', '/manifest.json', '/title-icon.png', '/i
 const NETWORK_TIMEOUT_MS = 5000
 const MAX_API_ENTRIES = 80
 const MAX_ASSET_ENTRIES = 150
+const OPAQUE_RESPONSE_STATUS = 0
+const NON_PUBLIC_STATUSES = new Set(['draft', 'scheduled'])
+const PUBLIC_POST_PATH_REGEX = /^\/posts\/[a-f0-9]{24}(\/related)?$/i
+const STATIC_ASSET_REGEX = /\.(?:png|jpe?g|webp|svg|ico|woff2?)$/i
+const CDN_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'res.cloudinary.com'])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      // addAll is all-or-nothing, so add one by one and tolerate a missing file
       .then((cache) => Promise.all(SHELL_URLS.map((u) => cache.add(u).catch(() => undefined))))
       .then(() => self.skipWaiting())
   )
@@ -68,21 +62,19 @@ function isPublicStoryRequest(url) {
     path === '/posts/' ||
     path === '/posts/trending' ||
     path === '/posts/tags' ||
-    /^\/posts\/[a-f0-9]{24}(\/related)?$/i.test(path)
+    PUBLIC_POST_PATH_REGEX.test(path)
   )
 }
 
-// Network first; fall back to cache when offline or slow.
 async function networkFirstApi(request) {
   const cache = await caches.open(API_CACHE)
   try {
     const response = await withTimeout(fetch(request), NETWORK_TIMEOUT_MS)
     if (response.ok) {
-      // Never keep a draft or a not-yet-live story, even though only its author can load it.
       let cacheable = true
       try {
         const body = await response.clone().json()
-        if (body && (body.status === 'draft' || body.status === 'scheduled')) cacheable = false
+        if (body && NON_PUBLIC_STATUSES.has(body.status)) cacheable = false
       } catch {
         cacheable = false
       }
@@ -103,7 +95,6 @@ async function networkFirstNavigation(request) {
   const cache = await caches.open(SHELL_CACHE)
   try {
     const response = await withTimeout(fetch(request), NETWORK_TIMEOUT_MS)
-    // Every route serves the same single-page shell, so one copy covers all pages.
     if (response.ok && response.type === 'basic') cache.put('/index.html', response.clone())
     return response
   } catch {
@@ -116,8 +107,7 @@ async function staleWhileRevalidate(request, cacheName, max) {
   const cached = await cache.match(request)
   const refresh = fetch(request)
     .then((response) => {
-      // status 0 = opaque cross-origin image/font response, still fine to reuse
-      if (response.ok || response.status === 0) {
+      if (response.ok || response.status === OPAQUE_RESPONSE_STATUS) {
         cache.put(request, response.clone())
         trimCache(cacheName, max)
       }
@@ -141,16 +131,11 @@ self.addEventListener('fetch', (event) => {
 
   const sameOrigin = url.origin === self.location.origin
 
-  // Cross-origin: public story data from the API (identified by path), fonts and cover images.
   if (!sameOrigin && isPublicStoryRequest(url)) {
     event.respondWith(networkFirstApi(request))
     return
   }
-  if (
-    url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com' ||
-    url.hostname === 'res.cloudinary.com'
-  ) {
+  if (CDN_HOSTS.has(url.hostname)) {
     event.respondWith(staleWhileRevalidate(request, ASSET_CACHE, MAX_ASSET_ENTRIES))
     return
   }
@@ -160,10 +145,7 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(networkFirstApi(request))
       return
     }
-    if (
-      url.pathname.startsWith('/static/') ||
-      /\.(?:png|jpe?g|webp|svg|ico|woff2?)$/i.test(url.pathname)
-    ) {
+    if (url.pathname.startsWith('/static/') || STATIC_ASSET_REGEX.test(url.pathname)) {
       event.respondWith(staleWhileRevalidate(request, ASSET_CACHE, MAX_ASSET_ENTRIES))
     }
   }

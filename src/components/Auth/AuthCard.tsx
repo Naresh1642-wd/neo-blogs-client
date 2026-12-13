@@ -7,7 +7,6 @@ interface AuthCardProps {
   children: ReactNode
 }
 
-/** Centered card used by single-purpose account pages (reset password, verify email...). */
 function AuthCard({ icon, title, subtitle, children }: AuthCardProps) {
   return (
     <div className='max-w-md mx-auto py-4 sm:py-10'>

@@ -7,17 +7,11 @@ export interface UserProfile {
   id?: string
   bio?: string
   avatar?: string
-  /** false until the user confirms their email address */
   emailVerified?: boolean
-  /** false for social-login accounts that never chose a password */
   hasPassword?: boolean
-  /** Saved post ids */
   bookmarks?: string[]
-  /** Ids of authors this user follows */
   following?: string[]
-  /** Missing on older stored sessions, which means a normal user. */
   role?: UserRole
-  /** Admin permissions (a super admin gets the full list). */
   permissions?: string[]
 }
 
@@ -36,7 +30,6 @@ export interface AdminOverview {
   suspendedUsers: number
   posts: { published: number; drafts: number; scheduled: number; moderated: number }
   comments: number
-  /** Only sent to a super admin. */
   admins: number | null
 }
 
@@ -55,11 +48,9 @@ export interface AdminAccount {
   role: UserRole
   status: 'active' | 'suspended'
   permissions: string[]
-  /** Custom role (admins only). */
   roleId?: string | null
   roleName?: string | null
   roleColor?: string | null
-  /** Permissions granted on top of the role. */
   extraPermissions?: string[]
   emailVerified: boolean
   joinedAt: string
@@ -147,10 +138,8 @@ export interface AuthUser {
 export interface PostComment {
   _id?: string
   creator: string
-  /** Missing on legacy comments, which embed it as "Name: text". */
   name?: string
   comment: string
-  /** Set on replies; the _id of the top-level comment */
   parentId?: string
   createdAt?: string
 }
@@ -173,7 +162,6 @@ export interface PostItem {
   createdAt?: string
   updatedAt?: string
   authorAvatar?: string
-  /** Present when a moderator unpublished the story. */
   moderation?: Moderation
 }
 
@@ -212,7 +200,6 @@ export type FeedSort = 'latest' | 'oldest' | 'popular' | 'discussed' | 'trending
 export type FeedRange = 'any' | 'day' | 'week' | 'month' | 'year'
 export type FeedTab = 'all' | 'following'
 
-/** Everything that defines which posts the feed shows. Mirrors the URL query. */
 export interface FeedParams {
   page: number
   title: string
@@ -271,4 +258,29 @@ export interface TagCount {
 export interface Suggestions {
   titles: { _id: string; title: string }[]
   tags: string[]
+}
+
+export interface AiMetadata {
+  titles: string[]
+  tags: string[]
+  excerpt: string
+}
+
+export type AiRewriteMode =
+  | 'improve'
+  | 'fix'
+  | 'shorten'
+  | 'expand'
+  | 'simplify'
+  | 'formal'
+  | 'casual'
+
+export interface AiOutline {
+  title: string
+  sections: { heading: string; points: string[] }[]
+}
+
+export interface AiSummary {
+  summary: string
+  keyPoints: string[]
 }

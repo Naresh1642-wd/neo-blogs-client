@@ -4,9 +4,11 @@ import { useEffect, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import Pagination from 'react-js-pagination'
 
-import { FEED_PAGE_SIZE, loadFeed } from '../services/posts'
+import { FEED_PAGE_SIZE, PAGINATION_RANGE_DISPLAYED } from '../constants/limits'
+import { loadFeed } from '../services/posts'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { buildFeedUrl, parseFeedParams } from '../utils/feedParams'
+import { scrollToTopSmooth } from '../utils/format'
 import PaginationSkeleton from './Skeletons/PaginationSkeleton'
 
 function PaginationComp() {
@@ -24,7 +26,7 @@ function PaginationComp() {
 
   const handlePageChange = (pageNumber: number) => {
     navigate(buildFeedUrl({ ...params, page: pageNumber }))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollToTopSmooth()
   }
 
   if (loading && (!pageInfo || !pageInfo.totalPosts)) {
@@ -46,7 +48,7 @@ function PaginationComp() {
           activePage={params.page}
           itemsCountPerPage={FEED_PAGE_SIZE}
           totalItemsCount={pageInfo.totalPosts}
-          pageRangeDisplayed={3}
+          pageRangeDisplayed={PAGINATION_RANGE_DISPLAYED}
           onChange={handlePageChange}
           prevPageText={<BsChevronLeft title='Previous Page' />}
           nextPageText={<BsChevronRight title='Next Page' />}

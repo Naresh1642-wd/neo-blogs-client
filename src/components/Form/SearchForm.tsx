@@ -12,6 +12,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { FiSearch, FiFileText, FiHash } from 'react-icons/fi'
 
 import * as api from '../../api'
+import { MIN_SUGGEST_QUERY_LENGTH, SEARCH_DEBOUNCE_MS } from '../../constants/limits'
 import TagsInput from './TagsInput'
 import { useAppSelector } from '../../store/hooks'
 import type { Suggestions } from '../../types'
@@ -43,10 +44,9 @@ function SearchForm() {
     [suggestions]
   )
 
-  // Debounced suggestions; each keystroke cancels the previous request.
   useEffect(() => {
     const q = query.trim()
-    if (q.length < 2) {
+    if (q.length < MIN_SUGGEST_QUERY_LENGTH) {
       setSuggestions({ titles: [], tags: [] })
       return
     }
@@ -59,7 +59,7 @@ function SearchForm() {
       } catch (error) {
         if (!isCanceled(error)) setSuggestions({ titles: [], tags: [] })
       }
-    }, 250)
+    }, SEARCH_DEBOUNCE_MS)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
@@ -114,7 +114,6 @@ function SearchForm() {
     const titleValue = query.trim()
     if (!titleValue && tagInputs.length === 0) return
 
-    // Keep the user's sort / date range / tab while changing what they search for.
     const current = parseFeedParams(location.search)
     navigate(
       buildFeedUrl({
@@ -181,7 +180,6 @@ function SearchForm() {
                 role='option'
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
-                // mousedown (not click) so the input keeps focus and the list stays mounted
                 onMouseDown={(e) => {
                   e.preventDefault()
                   choose(option)

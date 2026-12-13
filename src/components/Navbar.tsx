@@ -1,8 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { FiSun, FiMoon, FiLogIn, FiFeather } from 'react-icons/fi'
 
+import { ROUTES } from '../constants/routes'
 import { useAppSelector } from '../store/hooks'
 import type { ThemeMode } from '../types'
+import BrandMark from './BrandMark'
 import UserMenu from './UserMenu'
 
 interface NavbarProps {
@@ -17,24 +19,14 @@ function Navbar({ theme, toggleTheme }: NavbarProps) {
   return (
     <header className='animate-slide-down sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl transition-colors'>
       <nav className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex justify-between items-center gap-4'>
-        {/* Brand */}
         <NavLink
-          to={user ? '/posts' : '/'}
+          to={user ? ROUTES.POSTS : ROUTES.LANDING}
           className='flex items-center gap-3 group focus:outline-none'
         >
-          <div className='w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-cyan-500 flex items-center justify-center shadow-md shadow-indigo-500/20 group-hover:scale-110 group-hover:-rotate-6 transition-transform duration-300'>
-            <svg
-              viewBox='0 0 24 24'
-              fill='none'
-              className='w-5 h-5 text-white'
-              stroke='currentColor'
-              strokeWidth='2.2'
-              strokeLinecap='round'
-              strokeLinejoin='round'
-            >
-              <path d='M5 19V5l14 14V5' />
-            </svg>
-          </div>
+          <BrandMark
+            className='w-9 h-9 rounded-xl shadow-md shadow-indigo-500/20 group-hover:scale-110 group-hover:-rotate-6 transition-transform duration-300'
+            iconClassName='w-5 h-5'
+          />
           <div className='flex flex-col'>
             <div className='flex items-center gap-1.5'>
               <span className='text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white'>
@@ -50,10 +42,9 @@ function Navbar({ theme, toggleTheme }: NavbarProps) {
           </div>
         </NavLink>
 
-        {/* Actions */}
         <div className='flex items-center gap-2 sm:gap-3'>
           <NavLink
-            to='/posts'
+            to={ROUTES.POSTS}
             className={({ isActive }) =>
               `hidden md:inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                 isActive
@@ -67,7 +58,7 @@ function Navbar({ theme, toggleTheme }: NavbarProps) {
 
           {user && (
             <NavLink
-              to='/create'
+              to={ROUTES.CREATE}
               className={({ isActive }) =>
                 `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors ${
                   isActive
@@ -90,7 +81,6 @@ function Navbar({ theme, toggleTheme }: NavbarProps) {
             }
             className='btn-anim w-9 h-9 rounded-xl flex items-center justify-center border border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/80 text-slate-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-300 dark:hover:border-indigo-500/40'
           >
-            {/* key forces a remount so the icon spins in on every toggle */}
             <span key={theme} className='animate-scale-in inline-flex'>
               {theme === 'dark' ? (
                 <FiSun className='w-4 h-4' />
@@ -107,7 +97,7 @@ function Navbar({ theme, toggleTheme }: NavbarProps) {
           ) : (
             <button
               type='button'
-              onClick={() => navigate('/auth')}
+              onClick={() => navigate(ROUTES.AUTH)}
               className='btn-anim btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-sm shadow-indigo-500/25 hover:shadow-md hover:shadow-indigo-500/30'
             >
               <FiLogIn className='w-4 h-4' />

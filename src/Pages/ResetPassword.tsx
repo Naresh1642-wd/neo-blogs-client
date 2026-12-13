@@ -6,6 +6,9 @@ import { FiLock, FiLoader, FiShield, FiEye, FiEyeOff } from 'react-icons/fi'
 import * as api from '../api'
 import AuthCard from '../components/Auth/AuthCard'
 import Field from '../components/Form/Field'
+import { MIN_PASSWORD_LENGTH } from '../constants/limits'
+import { AUTH_MESSAGES } from '../constants/messages'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import { getApiError } from '../utils/apiError'
 
@@ -24,18 +27,17 @@ function ResetPassword() {
     e.preventDefault()
     if (busy) return
     if (password !== confirm) {
-      toast.error('Passwords Do Not Match!')
+      toast.error(AUTH_MESSAGES.PASSWORDS_MISMATCH)
       return
     }
     setBusy(true)
     try {
       await api.resetPassword(token, password, confirm)
-      toast.success('Password updated. Please sign in.')
-      navigate('/auth', { replace: true })
+      toast.success(AUTH_MESSAGES.PASSWORD_UPDATED_SIGNIN)
+      navigate(ROUTES.AUTH, { replace: true })
     } catch (error) {
       const message = getApiError(error, 'Could not reset your password')
       toast.error(message)
-      // An expired or already-used link cannot be fixed by retrying.
       if (/invalid or has expired/i.test(message)) setInvalid(true)
     } finally {
       setBusy(false)
@@ -50,7 +52,7 @@ function ResetPassword() {
         subtitle='This reset link is invalid or has already been used.'
       >
         <Link
-          to='/forgot-password'
+          to={ROUTES.FORGOT_PASSWORD}
           className='btn-anim btn-sheen w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 flex items-center justify-center'
         >
           Request a new link
@@ -81,11 +83,11 @@ function ResetPassword() {
           label='New password'
           type={show ? 'text' : 'password'}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
           autoComplete='new-password'
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder='At least 6 characters'
+          placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
           icon={<FiLock className='w-4 h-4' />}
           trailing={toggle}
         />
@@ -93,7 +95,7 @@ function ResetPassword() {
           label='Confirm new password'
           type={show ? 'text' : 'password'}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
           autoComplete='new-password'
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}

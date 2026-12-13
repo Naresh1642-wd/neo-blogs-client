@@ -4,6 +4,7 @@ import { FiBookmark } from 'react-icons/fi'
 
 import * as api from '../api'
 import PostGrid from '../components/Posts/PostGrid'
+import { ROUTES } from '../constants/routes'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import type { PostItem } from '../types'
 
@@ -50,7 +51,6 @@ function Saved() {
           setPosts((prev) => prev.map((p) => (p._id === post._id ? { ...p, ...post } : p)))
         }
         onRemove={(id) => setPosts((prev) => prev.filter((p) => p._id !== id))}
-        // Un-saving a story takes it off this list straight away.
         onBookmarkToggled={(id, saved) => {
           if (!saved) setPosts((prev) => prev.filter((p) => p._id !== id))
         }}
@@ -68,7 +68,7 @@ function Saved() {
               </p>
             </div>
             <Link
-              to='/posts'
+              to={ROUTES.POSTS}
               className='btn-anim btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600'
             >
               Browse stories

@@ -5,16 +5,15 @@ import { FaGithub } from 'react-icons/fa'
 
 import AuthCard from '../components/Auth/AuthCard'
 import { GITHUB_STATE_KEY, SOCIAL_REDIRECT_KEY } from '../components/Auth/SocialButtons'
+import { ROUTES } from '../constants/routes'
 import { socialSignIn } from '../services/auth'
 import { useAppDispatch } from '../store/hooks'
 
-/** Landing page GitHub redirects back to; swaps the one-time code for a Neo Blogs session. */
 function GithubCallback() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
   const [failed, setFailed] = useState<string | null>(null)
-  // The code is single-use, and StrictMode runs effects twice in development.
   const started = useRef(false)
 
   useEffect(() => {
@@ -24,31 +23,30 @@ function GithubCallback() {
     const code = params.get('code')
     const state = params.get('state')
     let expected: string | null = null
-    let redirectTo = '/posts'
+    let redirectTo: string = ROUTES.POSTS
     try {
       expected = sessionStorage.getItem(GITHUB_STATE_KEY)
-      redirectTo = sessionStorage.getItem(SOCIAL_REDIRECT_KEY) || '/posts'
+      redirectTo = sessionStorage.getItem(SOCIAL_REDIRECT_KEY) || ROUTES.POSTS
       sessionStorage.removeItem(GITHUB_STATE_KEY)
       sessionStorage.removeItem(SOCIAL_REDIRECT_KEY)
     } catch {
-      // storage unavailable; the state check below will fail safely
+      expected = null
     }
 
     if (params.get('error')) {
       setFailed('GitHub sign-in was cancelled.')
       return
     }
-    // The state value proves this callback belongs to a sign-in that this browser started.
     if (!code || !state || !expected || state !== expected) {
       setFailed('This sign-in link is invalid or has expired. Please try again.')
       return
     }
 
-    dispatch(socialSignIn('github', code, navigate, redirectTo.startsWith('/') ? redirectTo : '/posts')).then(
-      (ok) => {
-        if (!ok) setFailed('GitHub sign-in failed. Please try again.')
-      }
-    )
+    dispatch(
+      socialSignIn('github', code, navigate, redirectTo.startsWith('/') ? redirectTo : ROUTES.POSTS)
+    ).then((ok) => {
+      if (!ok) setFailed('GitHub sign-in failed. Please try again.')
+    })
   }, [params, dispatch, navigate])
 
   return (
@@ -60,7 +58,7 @@ function GithubCallback() {
       <div role='status' aria-live='polite' className='text-center'>
         {failed ? (
           <Link
-            to='/auth'
+            to={ROUTES.AUTH}
             className='btn-anim btn-sheen w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 flex items-center justify-center'
           >
             Back to sign in

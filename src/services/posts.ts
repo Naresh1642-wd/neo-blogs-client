@@ -1,4 +1,5 @@
 import * as api from '../api'
+import { FEED_PAGE_SIZE } from '../constants/limits'
 import {
   setPosts,
   appendPosts,
@@ -18,7 +19,7 @@ import type {
   UpdatePostPayload,
 } from '../types'
 
-export const FEED_PAGE_SIZE = 6
+export { FEED_PAGE_SIZE }
 
 function toRequest(params: FeedParams): api.FeedRequest {
   return {
@@ -43,11 +44,8 @@ function toPageInfo(data: PaginatedPostsResponse): PageInfo {
   return info
 }
 
-// Responses can arrive out of order when filters change quickly; only the
-// newest request is allowed to touch the store.
 let latestRequest = 0
 
-/** Replaces the visible posts with page `params.page` of the feed. */
 export function loadFeed(params: FeedParams) {
   return async (dispatch: AppDispatch): Promise<void> => {
     const requestId = ++latestRequest
@@ -67,7 +65,6 @@ export function loadFeed(params: FeedParams) {
   }
 }
 
-/** Infinite scroll: appends a page without showing the full-page skeleton. */
 export function loadMoreFeed(params: FeedParams) {
   return async (dispatch: AppDispatch): Promise<void> => {
     const requestId = latestRequest
@@ -86,7 +83,6 @@ export function createPost(newPost: NewPostPayload) {
   }
 }
 
-/** Throws on failure so callers can show the server's message. */
 export function updatePost(updatedPost: UpdatePostPayload, id: string) {
   return async (dispatch: AppDispatch): Promise<PostItem> => {
     const { data } = await api.updatePost(updatedPost, id)
@@ -102,7 +98,6 @@ export function deletePost(id: string) {
   }
 }
 
-/** Server-side toggle, so concurrent likes from different people never clobber each other. */
 export function toggleLike(id: string) {
   return async (dispatch: AppDispatch): Promise<PostItem> => {
     const { data } = await api.toggleLike(id)

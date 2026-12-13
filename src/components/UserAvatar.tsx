@@ -3,11 +3,9 @@ import { useEffect, useState } from 'react'
 interface UserAvatarProps {
   name?: string
   src?: string
-  /** Tailwind size + text-size classes */
   className?: string
 }
 
-/** Profile photo with a gradient-initial fallback (also used if the image fails). */
 function UserAvatar({ name = '', src, className = 'w-8 h-8 text-xs' }: UserAvatarProps) {
   const [failed, setFailed] = useState(false)
 

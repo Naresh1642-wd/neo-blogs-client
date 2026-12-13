@@ -22,6 +22,7 @@ import {
   useDebounced,
 } from '../../components/admin/adminUi'
 import Select from '../../components/ui/Select'
+import { ADMIN_PERMISSIONS, POST_STATUS } from '../../constants/domain'
 import { useDocumentMeta } from '../../hooks/useDocumentMeta'
 import type { AdminMe, AdminPostRow } from '../../types'
 import { getApiError } from '../../utils/apiError'
@@ -32,18 +33,18 @@ type Pending = { kind: 'unpublish' | 'restore' | 'delete'; post: AdminPostRow } 
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All stories' },
-  { value: 'published', label: 'Published' },
-  { value: 'draft', label: 'Drafts' },
-  { value: 'scheduled', label: 'Scheduled' },
+  { value: POST_STATUS.PUBLISHED, label: 'Published' },
+  { value: POST_STATUS.DRAFT, label: 'Drafts' },
+  { value: POST_STATUS.SCHEDULED, label: 'Scheduled' },
   { value: 'moderated', label: 'Taken down' },
 ]
 
 function StatusCell({ post }: { post: AdminPostRow }) {
   return (
     <div className='flex flex-wrap gap-1'>
-      {post.status === 'published' && <Badge tone='green'>Published</Badge>}
-      {post.status === 'draft' && <Badge tone='slate'>Draft</Badge>}
-      {post.status === 'scheduled' && <Badge tone='sky'>Scheduled</Badge>}
+      {post.status === POST_STATUS.PUBLISHED && <Badge tone='green'>Published</Badge>}
+      {post.status === POST_STATUS.DRAFT && <Badge tone='slate'>Draft</Badge>}
+      {post.status === POST_STATUS.SCHEDULED && <Badge tone='sky'>Scheduled</Badge>}
       {post.moderation?.at && (
         <span title={`By ${post.moderation.by ?? 'a moderator'}: ${post.moderation.reason ?? ''}`}>
           <Badge tone='red'>Taken down</Badge>
@@ -157,19 +158,19 @@ function AdminPosts() {
                     <td className={`${tdClass} whitespace-nowrap text-slate-500 dark:text-zinc-400`}>{formatDate(post.createdAt)}</td>
                     <td className={`${tdClass} text-right`}>
                       <div className='inline-flex flex-wrap justify-end gap-1.5'>
-                        {can(me, 'posts.moderate') &&
+                        {can(me, ADMIN_PERMISSIONS.POSTS_MODERATE) &&
                           (moderated ? (
                             <button type='button' onClick={() => setPending({ kind: 'restore', post })} className={`${actionBtn} text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100`}>
                               <FiRotateCcw className='w-3.5 h-3.5' /> Restore
                             </button>
                           ) : (
-                            post.status !== 'draft' && (
+                            post.status !== POST_STATUS.DRAFT && (
                               <button type='button' onClick={() => setPending({ kind: 'unpublish', post })} className={`${actionBtn} text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100`}>
                                 <FiEyeOff className='w-3.5 h-3.5' /> Take down
                               </button>
                             )
                           ))}
-                        {can(me, 'posts.delete') && (
+                        {can(me, ADMIN_PERMISSIONS.POSTS_DELETE) && (
                           <button type='button' onClick={() => setPending({ kind: 'delete', post })} className={`${actionBtn} text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100`}>
                             <FiTrash2 className='w-3.5 h-3.5' /> Delete
                           </button>

@@ -17,31 +17,32 @@ import {
 } from 'react-icons/fi'
 
 import * as api from '../api'
+import { POST_STATUS, SUGGESTED_TAGS, UNTITLED_DRAFT_TITLE } from '../constants/domain'
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  MAX_TITLE_LENGTH,
+} from '../constants/limits'
+import { STORY_MESSAGES } from '../constants/messages'
+import { WHITESPACE_REGEX } from '../constants/patterns'
+import { ROUTES } from '../constants/routes'
+import { STORAGE_KEYS } from '../constants/storage'
 import { isImage } from '../validImage'
 import { createPost, updatePost } from '../services/posts'
 import { setEditPost } from '../slices/postsSlice'
 import { logUserOut } from '../slices/authSlice'
 import { checkUserToken } from '../services/checkUserToken'
-import { stripHtml, uploadImageToCloudinary } from '../utils/uploadImage'
+import { hasReadableStoryContent, stripHtml } from '../utils/text'
+import { readingMinutes } from '../utils/toc'
+import { uploadImageToCloudinary } from '../utils/uploadImage'
 import { formatDateTime, toLocalInputValue } from '../utils/format'
 import { getApiError } from '../utils/apiError'
 import { useDocumentMeta } from '../hooks/useDocumentMeta'
 import TagsInput from '../components/Form/TagsInput'
 import RichTextEditor from '../components/Form/RichTextEditor'
+import AiAssistant from '../components/Form/AiAssistant'
 import EditorSkeleton from '../components/Skeletons/EditorSkeleton'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import type { NewPostPayload, PostItem, PostStatus } from '../types'
-
-const SUGGESTED_TAGS = [
-  'Technology',
-  'Design',
-  'Engineering',
-  'AI',
-  'Tutorial',
-  'Opinion',
-]
-
-/* ----------------------------- local autosave ----------------------------- */
 
 interface AutosaveData {
   title: string
@@ -51,7 +52,8 @@ interface AutosaveData {
   savedAt: number
 }
 
-const autosaveKey = (id?: string) => `neo_blogs_autosave_${id ?? 'new'}`
+const NEW_DRAFT_MARKER = 'new'
+const autosaveKey = (id?: string) => `${STORAGE_KEYS.AUTOSAVE_PREFIX}${id ?? NEW_DRAFT_MARKER}`
 
 function readAutosave(id?: string): AutosaveData | null {
   try {
@@ -66,7 +68,7 @@ function writeAutosave(id: string | undefined, data: AutosaveData) {
   try {
     localStorage.setItem(autosaveKey(id), JSON.stringify(data))
   } catch {
-    // Storage full or unavailable: autosave is best-effort
+    return
   }
 }
 
@@ -74,15 +76,13 @@ function clearAutosave(id?: string) {
   try {
     localStorage.removeItem(autosaveKey(id))
   } catch {
-    // ignore
+    return
   }
 }
 
 function hasDraftContent(d: Pick<AutosaveData, 'title' | 'message' | 'tags'>): boolean {
   return Boolean(d.title.trim()) || stripHtml(d.message).length > 0 || /<img/i.test(d.message) || d.tags.length > 0
 }
-
-/* -------------------------------------------------------------------------- */
 
 function CreatePost() {
   const { id } = useParams<{ id?: string }>()
@@ -106,12 +106,10 @@ function CreatePost() {
   const [submitting, setSubmitting] = useState(false)
   const [savingDraft, setSavingDraft] = useState(false)
 
-  // Publishing options (not used when editing an already-published story)
   const [postStatus, setPostStatus] = useState<PostStatus | null>(null)
   const [publishMode, setPublishMode] = useState<'now' | 'schedule'>('now')
   const [scheduleAt, setScheduleAt] = useState('')
 
-  // Local autosave recovery
   const [restorable, setRestorable] = useState<AutosaveData | null>(null)
   const [autosaveReady, setAutosaveReady] = useState(false)
   const [lastAutosave, setLastAutosave] = useState<number | null>(null)
@@ -121,12 +119,11 @@ function CreatePost() {
     tags: [],
   })
 
-  const isPublishedEdit = isEditMode && postStatus === 'published'
+  const isPublishedEdit = isEditMode && postStatus === POST_STATUS.PUBLISHED
   const busy = submitting || savingDraft
 
   useDocumentMeta({ title: isEditMode ? 'Edit story' : 'Write a story' })
 
-  // Auth guard
   useEffect(() => {
     if (!user || !checkUserToken()) {
       if (user) {
@@ -135,42 +132,40 @@ function CreatePost() {
       } else {
         toast.info('Please sign in to write a story')
       }
-      navigate('/auth', {
+      navigate(ROUTES.AUTH, {
         replace: true,
         state: { from: location.pathname },
       })
     }
   }, [user, dispatch, navigate, location.pathname])
 
-  // Load post when editing (/edit/:id). Always fetch fresh from the server so
-  // drafts and scheduled stories (which are not in the public feed) load too.
   useEffect(() => {
     if (!isEditMode || !user || !id) return
 
     const hydratePost = (post: PostItem | null) => {
       if (!post) {
         toast.error('Post not found')
-        navigate('/posts', { replace: true })
+        navigate(ROUTES.POSTS, { replace: true })
         return
       }
       if (post.creator !== user.result?._id) {
         toast.error('You can only edit your own stories')
-        navigate('/posts', { replace: true })
+        navigate(ROUTES.POSTS, { replace: true })
         return
       }
-      setTitle(post.status === 'draft' && post.title === 'Untitled draft' ? '' : post.title || '')
+      setTitle(post.status === POST_STATUS.DRAFT && post.title === UNTITLED_DRAFT_TITLE ? '' : post.title || '')
       setMessage(post.message || '')
       setTagInputs(post.tags || [])
       setThumbnailUrl(post.selectedFile || '')
       setThumbnailPreview(post.selectedFile || '')
       setThumbnailFile(null)
-      setPostStatus(post.status ?? 'published')
-      if (post.status === 'scheduled' && post.publishAt) {
+      setPostStatus(post.status ?? POST_STATUS.PUBLISHED)
+      if (post.status === POST_STATUS.SCHEDULED && post.publishAt) {
         setPublishMode('schedule')
         setScheduleAt(toLocalInputValue(new Date(post.publishAt)))
       }
       baseline.current = {
-        title: post.status === 'draft' && post.title === 'Untitled draft' ? '' : post.title || '',
+        title: post.status === POST_STATUS.DRAFT && post.title === UNTITLED_DRAFT_TITLE ? '' : post.title || '',
         message: post.message || '',
         tags: post.tags || [],
       }
@@ -188,7 +183,7 @@ function CreatePost() {
       } catch {
         if (!active) return
         toast.error('Failed to load post for editing')
-        navigate('/posts', { replace: true })
+        navigate(ROUTES.POSTS, { replace: true })
       }
     }
 
@@ -198,7 +193,6 @@ function CreatePost() {
     }
   }, [isEditMode, id, user, dispatch, navigate])
 
-  // Clear any stale edit state when starting a brand new story
   useEffect(() => {
     if (!isEditMode) {
       dispatch(setEditPost(null))
@@ -206,11 +200,10 @@ function CreatePost() {
     }
   }, [isEditMode, dispatch])
 
-  // Once the story has loaded, offer to restore an unsaved local copy.
   const checkedFor = useRef<string | null>(null)
   useEffect(() => {
     if (initialLoading) return
-    const marker = id ?? 'new'
+    const marker = id ?? NEW_DRAFT_MARKER
     if (checkedFor.current === marker) return
     checkedFor.current = marker
 
@@ -230,7 +223,6 @@ function CreatePost() {
     }
   }, [initialLoading, id])
 
-  // Debounced local autosave so a closed tab or crash never loses the text.
   useEffect(() => {
     if (!autosaveReady || initialLoading) return
     const timer = window.setTimeout(() => {
@@ -242,7 +234,7 @@ function CreatePost() {
       const savedAt = Date.now()
       writeAutosave(id, { ...current, thumbnailUrl, savedAt })
       setLastAutosave(savedAt)
-    }, 1200)
+    }, AUTOSAVE_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [title, message, tagInputs, thumbnailUrl, id, autosaveReady, initialLoading])
 
@@ -311,16 +303,11 @@ function CreatePost() {
     navigate(-1)
   }
 
-  /**
-   * Saves the story either as a draft or as a live/scheduled story.
-   * Drafts skip the "title and content required" checks so half-written
-   * ideas can be saved.
-   */
   const persist = async (target: 'draft' | 'publish') => {
     if (!user || !checkUserToken()) {
       toast.info('Session Expired!')
       dispatch(logUserOut())
-      navigate('/auth', { state: { from: location.pathname } })
+      navigate(ROUTES.AUTH, { state: { from: location.pathname } })
       return
     }
 
@@ -332,40 +319,38 @@ function CreatePost() {
     let status: PostStatus
     let publishAt: string | undefined
 
-    if (target === 'draft') {
-      status = 'draft'
+    if (target === POST_STATUS.DRAFT) {
+      status = POST_STATUS.DRAFT
     } else {
       if (!title.trim()) {
-        toast.error('Please enter a blog title')
+        toast.error(STORY_MESSAGES.TITLE_REQUIRED)
         return
       }
-      const hasText = stripHtml(message).length > 0
-      const hasEmbeddedImage = /<img/i.test(message)
-      if (!hasText && !hasEmbeddedImage) {
-        toast.error('Please add content to your blog story')
+      if (!hasReadableStoryContent(message)) {
+        toast.error(STORY_MESSAGES.CONTENT_REQUIRED)
         return
       }
 
       if (isPublishedEdit) {
-        status = 'published'
+        status = POST_STATUS.PUBLISHED
       } else if (publishMode === 'schedule') {
         const when = scheduleAt ? new Date(scheduleAt) : null
         if (!when || Number.isNaN(when.getTime())) {
-          toast.error('Choose a date and time to schedule this story')
+          toast.error(STORY_MESSAGES.SCHEDULE_DATE_REQUIRED)
           return
         }
         if (when.getTime() <= Date.now()) {
-          toast.error('Scheduled time must be in the future')
+          toast.error(STORY_MESSAGES.SCHEDULE_FUTURE_REQUIRED)
           return
         }
-        status = 'scheduled'
+        status = POST_STATUS.SCHEDULED
         publishAt = when.toISOString()
       } else {
-        status = 'published'
+        status = POST_STATUS.PUBLISHED
       }
     }
 
-    const setBusy = target === 'draft' ? setSavingDraft : setSubmitting
+    const setBusy = target === POST_STATUS.DRAFT ? setSavingDraft : setSubmitting
     setBusy(true)
     try {
       let finalThumbnail = thumbnailUrl
@@ -391,29 +376,32 @@ function CreatePost() {
       clearAutosave(saved._id)
       dispatch(setEditPost(null))
 
-      if (status === 'draft') {
-        toast.success('Draft saved')
+      if (status === POST_STATUS.DRAFT) {
+        toast.success(STORY_MESSAGES.DRAFT_SAVED)
         setThumbnailUrl(finalThumbnail || '')
         setThumbnailFile(null)
-        setPostStatus('draft')
+        setPostStatus(POST_STATUS.DRAFT)
         setLastAutosave(null)
         if (!isEditMode) {
-          // Continue editing the same draft rather than creating copies on every save.
           navigate(`/edit/${saved._id}`, { replace: true })
         }
         return
       }
 
-      if (status === 'scheduled') {
+      if (status === POST_STATUS.SCHEDULED) {
         toast.success(`Story scheduled for ${formatDateTime(publishAt)}`)
-        navigate('/dashboard')
+        navigate(ROUTES.DASHBOARD)
         return
       }
 
-      toast.success(isEditMode && isPublishedEdit ? 'Story updated successfully!' : 'Story published successfully!')
+      toast.success(
+        isEditMode && isPublishedEdit
+          ? STORY_MESSAGES.STORY_UPDATED
+          : STORY_MESSAGES.STORY_PUBLISHED
+      )
       navigate(`/post/${saved._id}`)
     } catch (error) {
-      toast.error(getApiError(error, 'Something went wrong while saving your story'))
+      toast.error(getApiError(error, STORY_MESSAGES.STORY_SAVE_FAILED))
     } finally {
       setBusy(false)
     }
@@ -425,8 +413,8 @@ function CreatePost() {
   }
 
   const plainText = stripHtml(message)
-  const wordCount = plainText ? plainText.split(/\s+/).length : 0
-  const readMins = Math.max(1, Math.ceil(wordCount / 180))
+  const wordCount = plainText ? plainText.split(WHITESPACE_REGEX).length : 0
+  const readMins = readingMinutes(plainText)
   const minSchedule = useMemo(() => toLocalInputValue(new Date()), [])
 
   if (initialLoading) {
@@ -442,7 +430,6 @@ function CreatePost() {
 
   return (
     <div className='max-w-4xl mx-auto space-y-6'>
-      {/* Top Bar */}
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <button
           type='button'
@@ -472,7 +459,6 @@ function CreatePost() {
         </div>
       </div>
 
-      {/* Restore banner */}
       {restorable && (
         <div
           role='alert'
@@ -503,13 +489,11 @@ function CreatePost() {
         </div>
       )}
 
-      {/* Main Editor Card */}
       <form
         onSubmit={handleSubmit}
         autoComplete='off'
         className='neo-surface rounded-3xl p-6 sm:p-8 shadow-card space-y-6'
       >
-        {/* Header */}
         <div className='flex items-center justify-between border-b border-slate-200/80 dark:border-zinc-800 pb-4'>
           <div className='flex items-center gap-2.5'>
             <div className='w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm'>
@@ -527,23 +511,22 @@ function CreatePost() {
           {isEditMode && (
             <span
               className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                postStatus === 'draft'
+                postStatus === POST_STATUS.DRAFT
                   ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
-                  : postStatus === 'scheduled'
+                  : postStatus === POST_STATUS.SCHEDULED
                   ? 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
                   : 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
               }`}
             >
-              {postStatus === 'draft'
+              {postStatus === POST_STATUS.DRAFT
                 ? 'Draft'
-                : postStatus === 'scheduled'
+                : postStatus === POST_STATUS.SCHEDULED
                 ? 'Scheduled'
                 : 'Editing Mode'}
             </span>
           )}
         </div>
 
-        {/* Cover Thumbnail Upload */}
         <div className='space-y-2'>
           <div className='flex items-center justify-between'>
             <label className='text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300 flex items-center gap-1.5'>
@@ -611,7 +594,6 @@ function CreatePost() {
           )}
         </div>
 
-        {/* Title */}
         <div className='space-y-1.5'>
           <div className='flex items-center justify-between'>
             <label
@@ -621,13 +603,13 @@ function CreatePost() {
               Title
             </label>
             <span className='font-mono text-[11px] text-slate-400 dark:text-zinc-500'>
-              {title.length}/120
+              {title.length}/{MAX_TITLE_LENGTH}
             </span>
           </div>
           <input
             id='blog-title'
             type='text'
-            maxLength={120}
+            maxLength={MAX_TITLE_LENGTH}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder='Enter an engaging headline for your blog...'
@@ -635,7 +617,6 @@ function CreatePost() {
           />
         </div>
 
-        {/* Tags */}
         <div className='space-y-2'>
           <label className='block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300'>
             Tags
@@ -670,7 +651,18 @@ function CreatePost() {
           </div>
         </div>
 
-        {/* Rich Text Editor */}
+        <AiAssistant
+          title={title}
+          message={message}
+          tags={tagInputs}
+          onTitle={setTitle}
+          onTags={setTagInputs}
+          onOutline={(html, outlineTitle) => {
+            setMessage((current) => (stripHtml(current) ? current + html : html))
+            setTitle((current) => current.trim() || outlineTitle.slice(0, MAX_TITLE_LENGTH))
+          }}
+        />
+
         <div className='space-y-2'>
           <label className='block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300'>
             Story Content
@@ -682,7 +674,6 @@ function CreatePost() {
           />
         </div>
 
-        {/* Publishing options: publish now or schedule */}
         {!isPublishedEdit && (
           <fieldset className='rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/40 p-4 space-y-3'>
             <legend className='px-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300 flex items-center gap-1.5'>
@@ -740,7 +731,6 @@ function CreatePost() {
           </fieldset>
         )}
 
-        {/* Footer Actions */}
         <div className='pt-4 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-3'>
           {isEditMode ? (
             <button

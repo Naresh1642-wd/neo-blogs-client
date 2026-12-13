@@ -11,6 +11,8 @@ import {
   FiUser,
 } from 'react-icons/fi'
 
+import { USER_ROLE } from '../constants/domain'
+import { ROUTES } from '../constants/routes'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import { logUserOut } from '../slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -35,7 +37,6 @@ function UserMenu() {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
-    // Move focus into the menu so it is usable from the keyboard right away.
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
@@ -70,7 +71,7 @@ function UserMenu() {
   const handleLogout = () => {
     setOpen(false)
     dispatch(logUserOut())
-    navigate('/')
+    navigate(ROUTES.LANDING)
   }
 
   return (
@@ -112,22 +113,22 @@ function UserMenu() {
             <FiUser className='w-4 h-4 text-indigo-500' />
             <span>My profile</span>
           </Link>
-          <Link role='menuitem' to='/dashboard' onClick={() => close(false)} className={itemClass}>
+          <Link role='menuitem' to={ROUTES.DASHBOARD} onClick={() => close(false)} className={itemClass}>
             <FiBarChart2 className='w-4 h-4 text-indigo-500' />
             <span>Dashboard</span>
           </Link>
-          <Link role='menuitem' to='/saved' onClick={() => close(false)} className={itemClass}>
+          <Link role='menuitem' to={ROUTES.SAVED} onClick={() => close(false)} className={itemClass}>
             <FiBookmark className='w-4 h-4 text-indigo-500' />
             <span>Saved stories</span>
           </Link>
-          <Link role='menuitem' to='/settings' onClick={() => close(false)} className={itemClass}>
+          <Link role='menuitem' to={ROUTES.SETTINGS} onClick={() => close(false)} className={itemClass}>
             <FiSettings className='w-4 h-4 text-indigo-500' />
             <span>Settings</span>
           </Link>
-          {(me.role === 'admin' || me.role === 'superadmin') && (
-            <Link role='menuitem' to='/admin' onClick={() => close(false)} className={itemClass}>
+          {(me.role === USER_ROLE.ADMIN || me.role === USER_ROLE.SUPERADMIN) && (
+            <Link role='menuitem' to={ROUTES.ADMIN} onClick={() => close(false)} className={itemClass}>
               <FiShield className='w-4 h-4 text-indigo-500' />
-              <span>{me.role === 'superadmin' ? 'Super admin console' : 'Admin console'}</span>
+              <span>{me.role === USER_ROLE.SUPERADMIN ? 'Super admin console' : 'Admin console'}</span>
             </Link>
           )}
           {canInstall && (
